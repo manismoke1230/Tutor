@@ -1,0 +1,76 @@
+/*
+VOICE   calm, precise, quietly expensive: a lab instrument that knows Robiel
+IDEA    an engineering drawing set on black: plates, figures, leader-line notes, instrument readouts
+PICTURE thin white wireframe machines (gears) that draw themselves and turn
+COLOUR  pure black ground, white ink, dimmed whites for hierarchy. No other hue, ever.
+TYPE    SF Pro (Apple) / Inter elsewhere; SF Mono / JetBrains Mono for readouts and plate labels
+LAYOUT  one thing at a time, big type, lots of air; reading column 680px, wide 1120px
+*/
+
+:root {
+  color-scheme: dark;
+
+  /* Ink on black. Only these. */
+  --bg: #000;
+  --ink: #fff;
+  --ink-2: rgba(255, 255, 255, 0.64); /* secondary text */
+  --ink-3: rgba(255, 255, 255, 0.42); /* labels, captions, plate numbers */
+  --ink-4: rgba(255, 255, 255, 0.18); /* hairlines, rings */
+  --ink-5: rgba(255, 255, 255, 0.08); /* faint fills, hover */
+  --ink-6: rgba(255, 255, 255, 0.04); /* the faintest wash */
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  /* Type scale (four sizes + mono label). */
+  --fs-hero: clamp(40px, 7vw, 76px);   /* greeting */
+  --fs-title: clamp(28px, 4vw, 44px);  /* screen titles, problem prompts on big screens */
+  --fs-lead: clamp(19px, 2.2vw, 22px); /* prompts, important lines */
+  --fs-body: 17px;
+  --fs-label: 13px;                    /* mono plate labels and readouts */
+
+  --fw-light: 300;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+
+  --lh-tight: 1.05;
+  --lh-body: 1.55;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+
+  --radius: 14px;
+  --radius-pill: 999px;
+  --hairline: 1px solid var(--ink-4);
+
+  /* Motion. Everything quick; nothing bouncy except presses. */
+  --dur-fast: 140ms;
+  --dur: 260ms;
+  --dur-slow: 620ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);     /* expo-ish out */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --hit: 44px;
+  --col: 680px;
+  --wide: 1120px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* The viewer may set a light theme; Torque is black in every theme by design. */
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
