@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Torque · viz preview</title>
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:,">
+<style>
+  /* Dev preview chrome only (not shipped). */
+  .vz { padding: calc(28px + env(safe-area-inset-top)) max(5vw, 20px) 64px; max-width: 1120px; margin: 0 auto; }
+  .vz-head { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; margin-bottom: 36px; }
+  .vz-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 12px/1.4 var(--font-mono); letter-spacing: .04em; }
+  .vz-nav a { color: var(--ink-3); text-decoration: none; }
+  .vz-nav a[aria-current] { color: var(--ink); }
+  .vz-grid { display: grid; gap: 56px 48px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+  .vz-grid--one { grid-template-columns: 1fr; }
+  .vz-spec { min-width: 0; }
+  .vz-tag { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .vz-tag button { all: unset; cursor: pointer; color: var(--ink-3); font: 12px var(--font-mono); }
+  .vz-col { max-width: 680px; margin: 0 auto; }
+  .vz-cap { margin-top: 12px; }
+  .vz-boot { position: fixed; inset: 0; display: grid; place-items: center; }
+  .vz-ring { position: relative; width: min(92vw, 86vh, 760px); aspect-ratio: 1; }
+  .vz-ring > .vz-hud { position: absolute; inset: 0; }
+  .vz-ring > .vz-gear { position: absolute; left: 50%; top: 50%; width: 64%; height: 64%; transform: translate(-50%, -50%); }
+  .vz-boot-text { position: absolute; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center; }
+  .vz-heroonly { width: 100%; height: min(70vh, 560px); }
+</style>
+</head>
+<body>
+<div id="viz"></div>
+<script type="module" src="/src/dev/viz.ts"></script>
+</body>
+</html>

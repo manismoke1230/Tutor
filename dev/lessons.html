@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Torque · dev · Week 1 lessons</title>
+<meta name="theme-color" content="#000000">
+<style>
+  /* Dev-only reading layout for the Week 1 lessons (not built, not shipped). */
+  .dv-wrap { padding: calc(32px + var(--safe-top)) max(5vw, 20px) 96px; }
+  .dv-col { max-width: var(--col); margin-inline: auto; }
+  .dv-lesson + .dv-lesson, .dv-mistakes { margin-top: 120px; padding-top: 48px; border-top: var(--hairline); }
+  .dv-plate { display: block; margin-bottom: 14px; text-transform: uppercase; }
+  .dv-title { font-size: var(--fs-title); font-weight: var(--fw-light); }
+  .dv-goal { margin-top: 18px; font-size: var(--fs-lead); color: var(--ink-2); }
+  .dv-section { margin-top: 56px; }
+  .dv-section > .label { display: block; margin-bottom: 18px; text-transform: uppercase; }
+  .dv-prompt { font-size: var(--fs-lead); color: var(--ink); }
+  .dv-steps { list-style: none; margin: 24px 0 0; padding: 0; counter-reset: step; }
+  .dv-step { position: relative; padding-left: 40px; counter-increment: step; }
+  .dv-step + .dv-step { margin-top: 28px; }
+  .dv-step::before { content: counter(step, decimal-leading-zero); position: absolute; left: 0; top: 2px;
+    font-family: var(--font-mono); font-size: var(--fs-label); color: var(--ink-3); }
+  .dv-step-text { color: var(--ink); }
+  .dv-step-why { margin-top: 10px; padding-left: 14px; border-left: var(--hairline); color: var(--ink-2); font-size: 15px; }
+  .dv-step-why .label { display: block; margin-bottom: 4px; }
+  .dv-check { margin-top: 28px; }
+  .dv-corner-title { font-size: 24px; font-weight: var(--fw-regular); margin-bottom: 20px; }
+  .dv-sources { margin: 0; padding-left: 1.2em; color: var(--ink-3); font-size: 14px; }
+  .dv-sources li + li { margin-top: 8px; }
+  .dv-sources a { color: var(--ink-2); }
+  .dv-try { color: var(--ink-2); }
+  .dv-mistake + .dv-mistake { margin-top: 56px; }
+  .dv-mistake h3 { font-size: 22px; font-weight: var(--fw-regular); }
+  .dv-mistake .dv-one { margin: 8px 0 20px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div id="dev-root" class="dv-wrap"></div>
+<script type="module" src="/src/dev/lessons.ts"></script>
+</body>
+</html>

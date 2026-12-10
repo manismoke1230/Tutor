@@ -1,0 +1,549 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * Figures (src/viz). Thin white line drawings on black. Hierarchy only with
+ * the dimmed inks; no other colour. Strokes are non-scaling so they stay
+ * 1–1.75 px at every size. Imported by src/viz/index.ts.
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.fig {
+  --fig-maxh: 340px;
+  --fig-fs: 12px;
+  position: relative;
+  width: 100%;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fig--hero {
+  --fig-maxh: min(62vh, 540px);
+  --fig-fs: 13px;
+}
+
+.fig--inline {
+  --fig-maxh: 340px;
+}
+
+.fig--small {
+  --fig-maxh: 180px;
+  --fig-fs: 11px;
+  max-width: 380px;
+  margin-inline: auto;
+}
+
+/* Plate: keeps the drawing's aspect so legend positions line up at any width. */
+.fig-plate {
+  width: min(100%, calc(var(--fig-maxh) * var(--fig-ar, 1.6)));
+  margin-inline: auto;
+}
+
+.fig-stage {
+  position: relative;
+  aspect-ratio: var(--fig-ar, 1.6);
+}
+
+.fig-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* ── Strokes ──────────────────────────────────────────────── */
+
+.fig-ln {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.25px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.fig-ln--1 {
+  stroke: var(--ink);
+}
+
+.fig-ln--2 {
+  stroke: var(--ink-2);
+  stroke-width: 1px;
+}
+
+.fig-ln--3 {
+  stroke: var(--ink-3);
+  stroke-width: 1px;
+}
+
+.fig-ln--4 {
+  stroke: var(--ink-4);
+  stroke-width: 1px;
+}
+
+.fig-ln--b {
+  stroke-width: 1.5px;
+}
+
+/* Centre lines and pitch circles: drawing-office chain line. */
+.fig-chain {
+  stroke-dasharray: 14 3 2 3;
+  stroke-linecap: butt;
+}
+
+.fig-dash {
+  stroke-dasharray: 3 3;
+  stroke-linecap: butt;
+}
+
+.fig-butt {
+  stroke-linecap: butt;
+}
+
+/* Highlighted teeth (mesh detail, counted teeth): faint fill on the teeth,
+ * outline traced a little heavier. */
+.fig-hl-fill {
+  fill: var(--ink-5);
+  stroke: none;
+}
+
+.fig-ln--hl {
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+}
+
+.fig-ln--run {
+  stroke-width: 1.75px;
+}
+
+.fig-fill {
+  stroke: none;
+}
+
+.fig-fill--1 {
+  fill: var(--ink);
+}
+
+.fig-fill--2 {
+  fill: var(--ink-2);
+}
+
+.fig-fill--3 {
+  fill: var(--ink-3);
+}
+
+.fig-area {
+  fill: var(--ink-5);
+  stroke: none;
+}
+
+/* ── Legend (labels under the drawing) ────────────────────── */
+
+.fig-legend {
+  position: relative;
+  height: calc(var(--fig-legend-lines, 1) * 1.5em + 8px);
+  font-family: var(--font-mono);
+  font-size: var(--fig-fs);
+  line-height: 1.5;
+}
+
+.fig-callout {
+  position: absolute;
+  top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Close neighbours: a pair splits to either side of its centre lines… */
+.fig-callout--end {
+  align-items: flex-end;
+  transform: translateX(calc(-100% + 0.5ch));
+}
+
+.fig-callout--start {
+  align-items: flex-start;
+  transform: translateX(-0.5ch);
+}
+
+/* …and a crowded train drops every other label to a second row, with a leader. */
+.fig-legend[data-stagger] {
+  height: calc(var(--fig-legend-lines, 1) * 3em + 14px);
+}
+
+.fig-callout[data-drop] {
+  top: calc(10px + var(--fig-legend-lines, 1) * 1.5em);
+}
+
+.fig-callout[data-drop]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  height: calc(4px + var(--fig-legend-lines, 1) * 1.5em);
+  border-left: 1px solid var(--ink-4);
+}
+
+.fig-callout-main {
+  color: var(--ink);
+}
+
+.fig-callout-name {
+  color: var(--ink-3);
+  font-size: 0.9em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.fig-callout-read {
+  color: var(--ink-2);
+}
+
+/* ── Pixel-measured figures (bars) ────────────────────────── */
+
+.fig-svg-px {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.fig-text {
+  font-family: var(--font-mono);
+  font-size: var(--fig-fs);
+  fill: var(--ink-3);
+  letter-spacing: 0.04em;
+}
+
+.fig-text--value {
+  fill: var(--ink);
+  font-size: calc(var(--fig-fs) + 1px);
+  font-variant-numeric: tabular-nums;
+}
+
+.fig--empty {
+  min-height: 1px;
+}
+
+/* ── Gear lab ─────────────────────────────────────────────── */
+
+.fig--gear-lab {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.fig-lab-q {
+  color: var(--ink);
+  font-size: var(--fs-lead);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.fig-lab-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.fig-lab-choice {
+  min-width: 112px;
+}
+
+.fig-lab-choice[aria-pressed="true"],
+.fig-lab-choice[aria-pressed="true"]:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.fig-lab-predict[data-chosen] .fig-lab-choice {
+  cursor: default;
+}
+
+.fig-lab-predict[data-chosen] .fig-lab-choice[aria-pressed="false"] {
+  opacity: 0.32;
+}
+
+.fig-lab-meter {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+
+.fig-lab-readouts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 520px);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fig-lab-cell {
+  display: grid;
+  gap: 6px;
+  padding: 2px 8px;
+}
+
+.fig-lab-cell + .fig-lab-cell {
+  border-left: 1px solid var(--ink-4);
+}
+
+.fig-lab-k {
+  color: var(--ink-3);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+
+.fig-lab-v {
+  color: var(--ink);
+  font-size: clamp(15px, 3.6vw, 18px);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.fig--gear-lab:not([data-state="open"]) .fig-lab-cell + .fig-lab-cell .fig-lab-v {
+  color: var(--ink-4);
+}
+
+.fig--gear-lab:not([data-state="open"]) .fig-lab-push {
+  visibility: hidden;
+}
+
+.fig-lab-push {
+  position: relative;
+  width: min(100%, 360px);
+  height: 1px;
+  margin: 4px 0;
+  background: var(--ink-4);
+}
+
+.fig-lab-push-fill {
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 3px;
+  width: 0;
+  background: var(--ink);
+  transform-origin: left center;
+  transition: width var(--dur) var(--ease-out);
+}
+
+.fig-lab-push-one {
+  position: absolute;
+  top: -5px;
+  width: 1px;
+  height: 11px;
+  margin-left: -0.5px;
+  background: var(--ink-3);
+}
+
+.fig-lab-push-tag {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.fig-lab-meter {
+  padding-bottom: 14px;
+}
+
+.fig-lab-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-2) var(--space-6);
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+
+.fig-lab-controls[data-locked] {
+  opacity: 0.32;
+}
+
+.fig-lab-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.fig-lab-val {
+  color: var(--ink);
+  font-size: var(--fs-label);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.fig-lab-note {
+  min-height: 3.1em;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* Range: 1 px two-tone track, ring thumb, 44 px hit area. */
+.fig-range {
+  --fill: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: var(--hit);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+  border-radius: 0;
+}
+
+.fig-range:disabled {
+  cursor: default;
+}
+
+.fig-range::-webkit-slider-runnable-track {
+  height: 1px;
+  border: 0;
+  background: linear-gradient(to right, var(--ink) 0 var(--fill), var(--ink-4) var(--fill) 100%);
+}
+
+.fig-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin-top: -9.5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--bg);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.fig-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+.fig-range::-moz-range-track {
+  height: 1px;
+  border: 0;
+  background: var(--ink-4);
+}
+
+.fig-range::-moz-range-progress {
+  height: 1px;
+  background: var(--ink);
+}
+
+.fig-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--bg);
+}
+
+.fig-range:focus-visible {
+  outline: none;
+}
+
+.fig-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 4.5px var(--ink);
+}
+
+.fig-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 4.5px var(--ink);
+}
+
+.fig-lab-choice:focus-visible {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ── Hero (three.js canvas or SVG fallback) ───────────────── */
+
+.fig-hero {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 10;
+  pointer-events: none;
+}
+
+.fig-hero-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fig-hero-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* ── Boot HUD ─────────────────────────────────────────────── */
+
+.fig-hud {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.fig-hud-root,
+.fig-hud-sweep {
+  transform-box: view-box;
+  transform-origin: 500px 500px;
+}
+
+.fig-hud-text {
+  font-family: var(--font-mono);
+  font-size: var(--hud-fs, 22px);
+  letter-spacing: 0.12em;
+  fill: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Reduced motion (app setting or system): lab UI changes land at once ──
+ * (The thumb pseudo-element gets its own rules: an unknown pseudo-element
+ * would invalidate a whole selector list in other engines.) */
+
+:root[data-motion="reduced"] .fig *,
+:root[data-motion="reduced"] .fig *::before,
+:root[data-motion="reduced"] .fig *::after {
+  transition: none !important;
+}
+
+:root[data-motion="reduced"] .fig-range::-webkit-slider-thumb {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .fig *,
+  :root:not([data-motion="full"]) .fig *::before,
+  :root:not([data-motion="full"]) .fig *::after {
+    transition: none !important;
+  }
+
+  :root:not([data-motion="full"]) .fig-range::-webkit-slider-thumb {
+    transition: none !important;
+  }
+}

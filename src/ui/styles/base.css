@@ -248,6 +248,11 @@ kbd {
   font-size: 1.08em;
 }
 
+/* Inline fractions at full size: the compact style is too small to read on a phone. */
+.math:not(.math-display) math {
+  math-style: normal;
+}
+
 .math-display {
   display: block;
   text-align: center;
@@ -316,6 +321,8 @@ kbd {
 
 .block-math {
   color: var(--ink);
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .block-note {

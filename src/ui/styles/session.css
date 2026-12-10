@@ -1,0 +1,1807 @@
+/* ════════════════════════════════════════════════════════════════════════════
+ * Session (.ss-*): the lesson, problem, hint ladder, debrief.
+ * Black ground, white ink, dimmed whites for hierarchy. No other colour.
+ * Phones: one-handed, the answer dock rides above the keyboard.
+ * ════════════════════════════════════════════════════════════════════════════ */
+
+.ss {
+  --ss-kb: 0px;
+  --ss-pad-x: max(20px, 5vw);
+  --ss-head-h: 64px;
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.ss [hidden] {
+  display: none !important;
+}
+
+/* Headings and results take focus for screen readers; no ring on them. */
+.ss [tabindex="-1"]:focus,
+.ss [tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* ── Frame: progress line, label, End ─────────────────────────── */
+
+.ss-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--bg);
+  padding: calc(var(--safe-top) + 14px) var(--ss-pad-x) 0;
+}
+
+/* Content slides under the header through a short fade, not a hard cut. */
+.ss-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 28px;
+  background: linear-gradient(var(--bg), rgb(0 0 0 / 0));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.ss.ss-scrolled .ss-head::after {
+  opacity: 1;
+}
+
+.ss-head-inner {
+  max-width: var(--wide);
+  margin: 0 auto;
+}
+
+.ss-progress {
+  display: flex;
+  gap: 5px;
+  height: 2px;
+}
+
+.ss-seg {
+  position: relative;
+  flex: var(--w, 1) 1 0;
+  min-width: 14px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--ink-4);
+}
+
+.ss-seg-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 700ms var(--ease-out);
+}
+
+.ss-headrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 48px;
+}
+
+.ss-frame-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+.ss-end {
+  margin-right: -12px;
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ── Assistant caption strip ──────────────────────────────────── */
+
+.ss-caption-wrap {
+  padding: 0 var(--ss-pad-x);
+}
+
+.ss-caption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: var(--col);
+  margin: 4px auto 0;
+}
+
+.ss-caption-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.2;
+  transition: stroke var(--dur) var(--ease-out);
+}
+
+.ss-caption-core {
+  fill: var(--ink-3);
+  stroke: none;
+  transition: fill var(--dur) var(--ease-out);
+}
+
+.ss-caption.is-speaking .ss-caption-mark {
+  stroke: var(--ink);
+}
+
+.ss-caption.is-speaking .ss-caption-core {
+  fill: var(--ink);
+}
+
+.ss-caption-text {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  transition: color 1.2s var(--ease-out);
+}
+
+.ss-caption.is-dim .ss-caption-text {
+  color: var(--ink-3);
+}
+
+/* ── Stage and screens ────────────────────────────────────────── */
+
+.ss-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--ss-pad-x);
+}
+
+.ss-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--col);
+  margin: 0 auto;
+  padding: 20px 0 calc(var(--space-7) + var(--safe-bottom));
+}
+
+/* ── Problem screen ───────────────────────────────────────────── */
+
+.ss-pmain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.ss-phead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.ss-phead-label {
+  text-transform: none;
+}
+
+.ss-wrap {
+  margin-right: -12px;
+  color: var(--ink-3);
+}
+
+.ss-intro {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.ss-prompt {
+  margin-top: 14px;
+  font-family: var(--font-display);
+  font-size: clamp(23px, 3vw, 31px);
+  font-weight: var(--fw-light);
+  line-height: 1.34;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.ss-prompt strong {
+  font-weight: var(--fw-medium);
+}
+
+.ss-prompt-setup {
+  color: var(--ink-2);
+}
+
+.ss-prompt-q {
+  display: block;
+  margin-top: 0.5em;
+  color: var(--ink);
+  font-weight: var(--fw-regular);
+}
+
+.ss-pfig {
+  margin: var(--space-6) 0 0;
+}
+
+.ss-pfig-art {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+}
+
+.ss-pfig-art > * {
+  width: 100%;
+}
+
+.ss-pfig figcaption {
+  margin-top: var(--space-3);
+}
+
+.ss-dock-gap {
+  flex: 0 0 36px;
+}
+
+/* Figures in a problem: big enough to read, never so big the question scrolls away. */
+.ss-pfig-art .fig {
+  --fig-maxh: 300px;
+}
+
+.ss-rung-fig .fig {
+  --fig-maxh: 170px;
+}
+
+/* The guided step being answered, right above the field. */
+.ss-dock-q {
+  margin-bottom: 14px;
+}
+
+.ss-dock-q-label {
+  margin-bottom: 6px;
+}
+
+.ss-dock-q-text {
+  font-size: var(--fs-lead);
+  line-height: 1.42;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+/* ── Answer field ─────────────────────────────────────────────── */
+
+.ss-answer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.ss-field {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.ss-input {
+  min-height: 48px;
+  font-size: clamp(28px, 4vw, 36px) !important;
+}
+
+.ss-answer.is-locked .ss-field {
+  border-color: var(--ink-4);
+}
+
+.ss-answer.is-locked .ss-input {
+  color: var(--ink);
+  cursor: default;
+}
+
+.ss-answer.has-error .ss-field {
+  border-color: var(--ink-2);
+}
+
+.ss-chips {
+  display: none;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.ss-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--ink-4);
+  background: transparent;
+  color: var(--ink);
+  font: var(--fw-medium) 20px / 1 var(--font-mono);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.ss-chip:active {
+  background: var(--ink-5);
+}
+
+.ss-answer.is-locked .ss-chips {
+  visibility: hidden;
+}
+
+.ss-error {
+  margin-top: 10px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.ss-error:empty {
+  display: none;
+}
+
+/* ── Result: right / not quite ───────────────────────────────── */
+
+.ss-result {
+  margin-top: var(--space-5);
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.ss-result:empty {
+  display: none;
+}
+
+.ss-result.is-stale {
+  opacity: 0.42;
+}
+
+.ss-verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ss-verdict {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: var(--fw-medium);
+  line-height: 1.1;
+  letter-spacing: -0.018em;
+}
+
+.ss-verdict-sub {
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+
+.ss-feedback {
+  margin-top: 12px;
+  padding-left: 18px;
+  border-left: 1px solid var(--ink-4);
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+.ss-feedback strong {
+  color: var(--ink);
+}
+
+.ss-check {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.ss-check-sm {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+.ss-check-lg {
+  width: 34px;
+  height: 34px;
+}
+
+.ss-check-xl {
+  width: 76px;
+  height: 76px;
+  stroke-width: 1.1;
+}
+
+.ss-readout {
+  margin-top: 14px;
+  white-space: normal;
+}
+
+.ss-readout b:first-of-type {
+  margin-left: 0.7em;
+}
+
+.ss-dot {
+  margin: 0 0.8em;
+  color: var(--ink-4);
+}
+
+.ss-plate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ss-plate-label {
+  color: var(--ink);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  flex: none;
+}
+
+.ss-plate-rule {
+  flex: 0 0 28px;
+  height: 1px;
+  background: var(--ink-4);
+}
+
+.ss-plate-text {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.ss-quiet {
+  margin-top: 12px;
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.ss-stepback {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ink-4);
+}
+
+.ss-stepback-label {
+  color: var(--ink-3);
+}
+
+.ss-stepback-text {
+  margin-top: 6px;
+  font-size: 18px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.ss-step-ok {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-2);
+}
+
+/* ── Actions ──────────────────────────────────────────────────── */
+
+.ss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: var(--space-5);
+  scroll-margin-bottom: 40px;
+}
+
+.ss-actions .btn-primary {
+  order: -1;
+}
+
+.ss-hold-row {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  order: 5;
+}
+
+/* ── Guided steps (try-it, walk-through) ──────────────────────── */
+
+.ss-walk {
+  margin-top: var(--space-6);
+}
+
+.ss-walk-label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.ss-steps,
+.ss-wsteps {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.ss-step,
+.ss-wstep {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 16px 0;
+  border-top: 1px solid var(--ink-5);
+}
+
+.ss-step-n {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-3);
+  padding-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-step.is-current .ss-step-n {
+  color: var(--ink);
+}
+
+.ss-step-count {
+  margin-bottom: 4px;
+}
+
+.ss-step.is-done .ss-step-count {
+  display: none;
+}
+
+.ss-step-prompt {
+  color: var(--ink-2);
+}
+
+.ss-step.is-current .ss-step-prompt {
+  color: var(--ink);
+  font-size: var(--fs-lead);
+  line-height: 1.42;
+}
+
+.ss-step-answer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+
+.ss-step-raw {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-step-unit {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.ss-why-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 13px / 1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ss-why-toggle:hover,
+.ss-why-toggle[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.ss-why {
+  margin-top: 10px;
+  padding-left: 16px;
+  border-left: 1px solid var(--ink-4);
+  font-size: 16px;
+  color: var(--ink-2);
+}
+
+.ss-inline-solution {
+  margin-top: var(--space-6);
+}
+
+/* ── Solution lines ───────────────────────────────────────────── */
+
+.ss-solution {
+  margin: 14px 0 0;
+  padding-left: 1.5em;
+  color: var(--ink);
+}
+
+.ss-solution li {
+  padding-left: 4px;
+}
+
+.ss-solution li + li {
+  margin-top: 12px;
+}
+
+.ss-solution li::marker {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.ss-solution-after {
+  margin-top: 20px;
+}
+
+.ss-solution-note {
+  margin-bottom: 12px;
+  color: var(--ink-2);
+}
+
+/* ── Hold to reveal ───────────────────────────────────────────── */
+
+.ss-hold {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  margin-top: 14px;
+  padding: 7px 24px 7px 8px;
+  border: 1px solid var(--ink-4);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color var(--dur) var(--ease-out), background-color var(--dur) var(--ease-out);
+}
+
+.ss-hold:hover {
+  border-color: var(--ink-3);
+}
+
+.ss-hold[data-state="holding"] {
+  border-color: var(--ink-2);
+  background: var(--ink-6);
+}
+
+.ss-hold[data-state="done"] {
+  cursor: default;
+  border-color: var(--ink-5);
+}
+
+.ss-hold-ring {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+
+.ss-hold-track {
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 1.4;
+}
+
+.ss-hold-fill {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.ss-hold[data-state="idle"] .ss-hold-fill {
+  stroke-linecap: butt;
+}
+
+.ss-hold-core {
+  fill: var(--ink-3);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(calc(1 + var(--hold, 0) * 1.6));
+}
+
+.ss-hold[data-state="holding"] .ss-hold-core,
+.ss-hold[data-state="done"] .ss-hold-core {
+  fill: var(--ink);
+}
+
+.ss-hold-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ss-hold-label {
+  font-size: 16px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.005em;
+}
+
+.ss-hold-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--ink-3);
+}
+
+/* ── Hint ladder: side panel (desktop) / bottom sheet (phone) ─── */
+
+.ss-hints {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.ss-hints-grip {
+  width: 36px;
+  height: 4px;
+  margin: 2px auto 4px;
+  border-radius: 2px;
+  background: var(--ink-4);
+}
+
+.ss-hints-head {
+  flex: none;
+  padding-bottom: 6px;
+}
+
+.ss-hints-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+}
+
+.ss-hints-title {
+  flex: 1;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.ss-hints-count {
+  color: var(--ink);
+}
+
+/* Four rungs, drawn like the session progress line. */
+.ss-hints-ticks {
+  display: flex;
+  gap: 5px;
+}
+
+.ss-hints-ticks i {
+  flex: 1;
+  height: 2px;
+  background: var(--ink-5);
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+.ss-hints-ticks i.on {
+  background: var(--ink);
+}
+
+.ss-hints-close {
+  margin-right: -12px;
+  color: var(--ink-3);
+}
+
+.ss-hints-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Rungs scroll away under soft edges, not hard cuts. */
+  -webkit-mask-image: linear-gradient(transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
+
+.ss-rung {
+  padding: 18px 0 20px;
+  border-top: 1px solid var(--ink-5);
+}
+
+.ss-rung:first-child {
+  border-top: 0;
+}
+
+.ss-rung-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+}
+
+.ss-rung-n {
+  flex: none;
+  width: 22px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.ss-rung-body {
+  margin-top: 10px;
+  padding-left: 34px;
+  color: var(--ink-2);
+}
+
+.ss-rung-text {
+  color: var(--ink-2);
+}
+
+.ss-rung-fig {
+  margin-top: 14px;
+}
+
+.ss-rung-steps {
+  margin: 12px 0 0;
+  padding-left: 1.3em;
+}
+
+.ss-rung-steps li + li {
+  margin-top: 8px;
+}
+
+.ss-rung-steps li::marker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.ss-rung-answer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--ink-4);
+  color: var(--ink);
+}
+
+.ss-rung-answer .label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.ss-hints-foot {
+  padding: 14px 0 4px;
+}
+
+.ss-scrim {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .ss-pscreen.has-hints {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    column-gap: 64px;
+    max-width: var(--wide);
+    align-items: start;
+  }
+
+  .ss-pscreen.has-hints .ss-pmain {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .ss-hints {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--safe-top) + 84px);
+    max-height: calc(100dvh - var(--safe-top) - 108px);
+    padding-left: 32px;
+    border-left: 1px solid var(--ink-4);
+  }
+
+  .ss-hints-grip {
+    display: none;
+  }
+
+  .ss-scrim {
+    display: none !important;
+  }
+}
+
+@media (max-width: 999px) {
+  .ss-hints {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 100%;
+    max-width: 720px;
+    max-height: min(80dvh, 680px);
+    margin: 0 auto;
+    padding: 8px max(20px, var(--safe-left)) 0 max(20px, var(--safe-right));
+    border-top: 1px solid var(--ink-4);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -30px 60px rgba(0, 0, 0, 0.7);
+  }
+
+  .ss-hints-foot {
+    padding: 12px 0 calc(12px + var(--safe-bottom));
+    border-top: 1px solid var(--ink-5);
+  }
+
+  .ss-hints-foot .btn {
+    width: 100%;
+    min-height: 52px;
+  }
+
+  .ss-hints[data-ss]:has(.ss-hints-foot[hidden]) .ss-hints-body {
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
+
+  .ss-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(0, 0, 0, 0.66);
+  }
+}
+
+/* Wide screens (laptops): the drawing sits beside the question like a plate, and the answer
+ * field stays above the fold. Opening hints swaps the drawing column for the hint ladder, so the
+ * question and the field never move. */
+@media (min-width: 1100px) {
+  .ss-pscreen.is-wide {
+    max-width: var(--wide);
+  }
+
+  /* The caption lines up with the question column, not the centred reading column. */
+  .ss:has(.ss-pscreen.is-wide) .ss-caption {
+    max-width: var(--wide);
+  }
+
+  .ss-pscreen.is-wide .ss-pmain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-rows: auto auto auto auto auto auto 1fr;
+    column-gap: 72px;
+    align-content: start;
+  }
+
+  .ss-pscreen.is-wide .ss-pmain > * {
+    grid-column: 1;
+  }
+
+  .ss-pscreen.is-wide .ss-phead {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .ss-pscreen.is-wide .ss-intro {
+    grid-row: 2;
+  }
+
+  .ss-pscreen.is-wide .ss-prompt {
+    grid-row: 3;
+  }
+
+  .ss-pscreen.is-wide .ss-walk {
+    grid-row: 4;
+  }
+
+  .ss-pscreen.is-wide .ss-inline-solution {
+    grid-row: 5;
+  }
+
+  .ss-pscreen.is-wide .ss-dock {
+    grid-row: 6;
+  }
+
+  .ss-pscreen.is-wide .ss-dock-gap {
+    display: none;
+  }
+
+  .ss-pscreen.is-wide .ss-pmain > .ss-pfig {
+    grid-column: 2;
+    grid-row: 2 / -1;
+    align-self: start;
+    position: sticky;
+    top: calc(var(--safe-top) + 96px);
+    margin-top: 18px;
+  }
+
+  .ss-pscreen.is-wide .ss-pfig-art .fig {
+    --fig-maxh: 360px;
+  }
+
+  .ss-pscreen.is-wide.has-hints {
+    grid-template-columns: minmax(0, 1fr) 400px;
+    column-gap: 72px;
+  }
+
+  .ss-pscreen.is-wide.has-hints .ss-pmain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ss-pscreen.is-wide.has-hints .ss-pmain > .ss-pfig {
+    display: none;
+  }
+}
+
+/* The lesson try-it stays in the lesson's column: a smaller drawing keeps the field in reach. */
+@media (min-width: 641px) {
+  .ss-try-stage .ss-pfig-art .fig {
+    --fig-maxh: 230px;
+  }
+}
+
+/* ── Lesson ───────────────────────────────────────────────────── */
+
+.ss-lesson:has(.ss-pscreen.has-hints) {
+  max-width: var(--wide);
+}
+
+.ss-refresher-label {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
+.ss-stage-label {
+  margin-top: 4px;
+}
+
+.ss-stage-host {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 18px;
+}
+
+.ss-stage-host > section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Desktop: the buttons follow the content instead of waiting at the bottom of the window. */
+@media (min-width: 641px) {
+  .ss-stage-host,
+  .ss-stage-host > section {
+    flex: none;
+  }
+}
+
+.ss-plate-mark {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin-top: 6vh;
+}
+
+.ss-title {
+  margin-top: 18px;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-light);
+  letter-spacing: -0.026em;
+  line-height: 1.08;
+}
+
+.ss-goal {
+  margin-top: 22px;
+  max-width: 36ch;
+  font-size: var(--fs-lead);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.ss-goal strong {
+  color: var(--ink);
+}
+
+.ss-rule {
+  display: block;
+  width: 100%;
+  height: 14px;
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.ss-rule line {
+  vector-effect: non-scaling-stroke;
+}
+
+.ss-intro-rule {
+  margin-top: 48px;
+}
+
+.ss-titleblock {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  border-bottom: 1px solid var(--ink-4);
+}
+
+.ss-tb-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 18px 14px;
+  border-left: 1px solid var(--ink-5);
+}
+
+.ss-tb-cell:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.ss-tb-k {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.ss-tb-v {
+  font-size: 15px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ss-hero-fig {
+  margin: 0;
+}
+
+.ss-hero-art {
+  display: grid;
+  place-items: center;
+  min-height: min(52vh, 500px);
+}
+
+/* Phone: the picture and its caption sit centred in the space above the buttons. */
+@media (max-width: 640px) {
+  .ss-picture-stage {
+    justify-content: center;
+    padding-bottom: 4vh;
+  }
+
+  .ss-hero-art {
+    min-height: 0;
+  }
+}
+
+.ss-hero-art > * {
+  width: 100%;
+}
+
+.ss-hero-cap {
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.ss-h2 {
+  font-size: clamp(28px, 3.6vw, 38px);
+  font-weight: var(--fw-light);
+  letter-spacing: -0.022em;
+  line-height: 1.1;
+}
+
+.ss-why-body {
+  margin-top: var(--space-5);
+}
+
+.ss-why-body .block-p {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.ss-sources {
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ink-5);
+}
+
+.ss-sources ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.ss-sources a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 3px;
+}
+
+.ss-prompt-worked {
+  font-size: clamp(21px, 2.6vw, 26px);
+  margin-top: 18px;
+}
+
+.ss-wstep-text {
+  color: var(--ink);
+}
+
+.ss-wstep-math {
+  color: var(--ink);
+}
+
+.ss-wstep-math .math-display {
+  margin: 12px 0 4px;
+  text-align: left;
+  font-size: 1.3em;
+}
+
+.ss-sense {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ink-4);
+}
+
+.ss-sense .label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+
+.ss-sense-text {
+  flex-basis: 100%;
+  color: var(--ink-2);
+}
+
+.ss-try-stage {
+  position: relative;
+}
+
+.ss-try-back {
+  align-self: flex-start;
+  margin: -8px 0 6px -12px;
+  color: var(--ink-3);
+}
+
+.ss-try-title {
+  margin-bottom: 4px;
+}
+
+.ss-try-view {
+  max-width: none;
+  padding: 0;
+}
+
+/* ── Footers ──────────────────────────────────────────────────── */
+
+.ss-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: var(--space-7);
+}
+
+.ss-foot .btn-primary {
+  order: -1;
+}
+
+.ss-back {
+  color: var(--ink-3);
+}
+
+/* ── Engineer's corner ────────────────────────────────────────── */
+
+.ss-corner-label {
+  margin-top: 4px;
+}
+
+.ss-corner-title {
+  margin-top: 16px;
+}
+
+.ss-corner-body {
+  margin-top: var(--space-6);
+}
+
+.ss-corner-body .block-p {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+/* ── Calm moments ─────────────────────────────────────────────── */
+
+.ss-calm {
+  justify-content: center;
+  padding-top: 6vh;
+}
+
+.ss-calm-art {
+  display: flex;
+  align-items: center;
+  min-height: 80px;
+}
+
+.ss-calm-rule {
+  width: 180px;
+}
+
+.ss-calm-label {
+  margin-top: 24px;
+  text-transform: none;
+}
+
+.ss-calm-title {
+  margin-top: 12px;
+  font-size: clamp(34px, 5vw, 54px);
+  font-weight: var(--fw-light);
+  letter-spacing: -0.028em;
+  line-height: 1.06;
+  max-width: 16ch;
+}
+
+.ss-calm-body {
+  margin-top: 18px;
+  max-width: 38ch;
+  font-size: var(--fs-lead);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* ── Debrief ──────────────────────────────────────────────────── */
+
+.ss-debrief-label {
+  margin-top: 4px;
+}
+
+.ss-big {
+  margin-top: 5vh;
+  font-family: var(--font-display);
+  font-size: clamp(84px, 15vw, 156px);
+  font-weight: 200;
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ss-big-of {
+  font-size: 0.38em;
+  font-weight: var(--fw-light);
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+}
+
+.ss-big-sub {
+  margin-top: 10px;
+  font-size: var(--fs-lead);
+  color: var(--ink-2);
+}
+
+.ss-debrief-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 24px;
+  line-height: 2;
+}
+
+.ss-debrief-readout .ss-dot {
+  margin: 0 0.8em;
+}
+
+/* Phone: the four counts as a small 2 × 2 table, no separators. */
+@media (max-width: 640px) {
+  .ss-debrief-readout {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 28px;
+  }
+
+  .ss-debrief-readout .ss-dot {
+    display: none;
+  }
+}
+
+.ss-debrief-readout b {
+  margin-left: 0.6em;
+}
+
+.ss-pair {
+  white-space: nowrap;
+}
+
+.ss-debrief-rule {
+  margin-top: 32px;
+}
+
+.ss-dgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 28px 48px;
+  margin-top: 28px;
+}
+
+.ss-dsec .label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.ss-dlist {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.ss-dlist li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ink-5);
+  color: var(--ink);
+}
+
+.ss-dvalue {
+  margin-top: 10px;
+  font-size: var(--fs-lead);
+}
+
+.ss-link {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.ss-link:hover {
+  text-decoration-color: var(--ink);
+}
+
+/* ── End confirm ──────────────────────────────────────────────── */
+
+.ss-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.74);
+}
+
+.ss-confirm-card {
+  width: min(420px, 100%);
+  padding: 28px 28px 22px;
+  border: 1px solid var(--ink-4);
+  border-radius: 22px;
+  background: var(--bg);
+}
+
+.ss-confirm-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: var(--fw-regular);
+  letter-spacing: -0.016em;
+}
+
+.ss-confirm-text {
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+
+.ss-confirm-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.ss-confirm-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ── Phones and small windows ─────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .ss {
+    --ss-pad-x: 20px;
+  }
+
+  .ss-screen {
+    padding-top: 12px;
+  }
+
+  .ss-pscreen,
+  .ss-lesson {
+    padding-bottom: 0;
+  }
+
+  .ss-dock-gap {
+    flex: 1 0 28px;
+  }
+
+  /* The answer dock sits at the bottom, in thumb reach, and rides above the keyboard. */
+  .ss-dock {
+    position: sticky;
+    bottom: var(--ss-kb);
+    z-index: 15;
+    margin: 0 calc(-1 * var(--ss-pad-x));
+    padding: 12px var(--ss-pad-x) calc(14px + var(--safe-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--ink-5);
+  }
+
+  .ss.ss-kb-open .ss-dock {
+    padding-bottom: 10px;
+  }
+
+  .ss-dock .ss-result {
+    max-height: 42dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-top: 14px;
+  }
+
+  /* A "not quite" (or a revealed solution) can run long: the dock lets go of the bottom edge
+   * and the whole verdict scrolls with the page, never inside a box. */
+  .ss-pscreen[data-phase="wrong"] .ss-dock,
+  .ss-pscreen[data-phase="revealed"] .ss-dock {
+    position: relative;
+    bottom: auto;
+  }
+
+  .ss-pscreen[data-phase="wrong"] .ss-dock .ss-result,
+  .ss-pscreen[data-phase="revealed"] .ss-dock .ss-result {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Trying again: the old verdict shrinks to a short reminder. */
+  .ss-dock .ss-result.is-stale .ss-verdict {
+    font-size: 17px;
+  }
+
+  .ss-dock .ss-result.is-stale .ss-feedback {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .ss-dock .ss-result.is-stale .ss-stepback,
+  .ss-dock .ss-result.is-stale .ss-quiet {
+    display: none;
+  }
+
+  /* Keyboard up (trying again): the feedback shrinks so the field and buttons stay in sight. */
+  .ss.ss-kb-open .ss-dock .ss-result {
+    max-height: max(72px, calc(var(--ss-vvh, 100dvh) - 300px));
+  }
+
+  .ss.ss-kb-open .ss-dock .ss-verdict {
+    font-size: 19px;
+  }
+
+  .ss.ss-kb-open .ss-dock .ss-feedback {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .ss-verdict {
+    font-size: 24px;
+  }
+
+  .ss-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .ss-actions[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ss-actions[data-count="1"] .btn-primary,
+  .ss-actions[data-count="3"] .btn-primary {
+    grid-column: 1 / -1;
+  }
+
+  .ss-actions .btn-primary {
+    order: 4;
+  }
+
+  .ss-actions .btn {
+    width: 100%;
+    min-height: 50px;
+    padding: 0 12px;
+  }
+
+  .ss-hold {
+    width: 100%;
+  }
+
+  .ss-prompt {
+    margin-top: 10px;
+  }
+
+  .ss-pfig {
+    margin-top: var(--space-5);
+  }
+
+  .ss-pfig-art .fig {
+    --fig-maxh: min(30vh, 230px);
+  }
+
+  .ss-dock-q-text {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  .ss-dock-q {
+    margin-bottom: 10px;
+  }
+
+  .ss-lesson .ss-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    margin: var(--space-6) calc(-1 * var(--ss-pad-x)) 0;
+    padding: 12px var(--ss-pad-x) calc(12px + var(--safe-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--ink-5);
+    flex-wrap: nowrap;
+  }
+
+  .ss-lesson .ss-foot .btn-primary {
+    flex: 1;
+    min-height: 52px;
+  }
+
+  .ss-lesson .ss-foot .btn-primary {
+    order: 2;
+  }
+
+  .ss-foot-static .btn {
+    flex: 1;
+    min-height: 52px;
+  }
+
+  .ss-titleblock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ss-tb-cell:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .ss-tb-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--ink-5);
+  }
+
+  .ss-tb-v {
+    white-space: normal;
+  }
+
+  .ss-plate-mark {
+    margin-top: 3vh;
+  }
+
+  .ss-confirm {
+    align-items: end;
+    padding: 0;
+  }
+
+  .ss-confirm-card {
+    width: 100%;
+    border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
+    padding: 24px 20px calc(20px + var(--safe-bottom));
+  }
+
+  .ss-confirm-actions .btn {
+    flex: 1;
+    min-height: 52px;
+  }
+
+  .ss-confirm-hint {
+    display: none;
+  }
+}
+
+/* Touch-first: symbol chips on, key hints off. */
+@media (hover: none) and (pointer: coarse) {
+  .ss-chips {
+    display: flex;
+  }
+
+  .ss .ss-kbd {
+    display: none;
+  }
+}
+
+/* No sticky hover after a tap on touch screens: a new button under the finger looks normal. */
+@media (hover: none) {
+  .ss .btn:hover {
+    background: transparent;
+    border-color: var(--ink-4);
+  }
+
+  .ss .btn-primary:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .ss .btn-quiet:hover {
+    border-color: transparent;
+  }
+}
+
+/* Reduced motion: no transitions either. */
+:root[data-motion="reduced"] .ss *,
+:root[data-motion="reduced"] .ss *::before,
+:root[data-motion="reduced"] .ss *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .ss *,
+  :root:not([data-motion="full"]) .ss *::before,
+  :root:not([data-motion="full"]) .ss *::after {
+    transition: none !important;
+  }
+}

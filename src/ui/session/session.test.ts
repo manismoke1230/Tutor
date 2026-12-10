@@ -1,0 +1,349 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../viz', () => ({
+  mountFigure: (container: HTMLElement) => {
+    const el = document.createElement('div');
+    el.className = 'fig';
+    container.append(el);
+    return { el, replay: () => undefined, destroy: () => undefined };
+  },
+}));
+
+import type { ContextId, ProblemInstance } from '../../types';
+import { buildFlow, mountSession } from './index';
+import { practiceEnd, runFlow, type FlowSpec } from './runner';
+import { click, createHarness, press, q, submit, type Harness } from './test-kit';
+
+const SKILL = 'w1.gear-speed';
+
+const flush = async () => {
+  for (let i = 0; i < 3; i++) await new Promise<void>((r) => setTimeout(r, 0));
+};
+
+describe('practiceEnd', () => {
+  const base = { events: [], count: 1, max: 8, elapsedMs: 60_000, minutes: 25 };
+  it('ends on confirming or solid first', () => {
+    expect(practiceEnd({ ...base, events: [{ kind: 'confirming' }] })).toBe('mastered');
+    expect(practiceEnd({ ...base, events: [{ kind: 'solid' }], count: 99 })).toBe('mastered');
+  });
+  it('ends after the problem cap', () => {
+    expect(practiceEnd({ ...base, count: 7 })).toBeNull();
+    expect(practiceEnd({ ...base, count: 8 })).toBe('count');
+  });
+  it('ends when the minutes are up (checked after a problem)', () => {
+    expect(practiceEnd({ ...base, elapsedMs: 24 * 60_000 })).toBeNull();
+    expect(practiceEnd({ ...base, elapsedMs: 25 * 60_000 })).toBe('time');
+    expect(practiceEnd({ ...base, max: Number.POSITIVE_INFINITY, count: 50, elapsedMs: 0 })).toBeNull();
+  });
+  it('a streak event alone does not end practice', () => {
+    expect(practiceEnd({ ...base, events: [{ kind: 'streak', n: 2 }] })).toBeNull();
+  });
+});
+
+describe('session flows', () => {
+  let hx: Harness;
+  let unmount: (() => void) | null;
+
+  const problem = (): ProblemInstance => {
+    const id = q(hx.host, 'problem')?.dataset.problem;
+    if (!id) throw new Error('no problem on screen');
+    const [t, seed, context] = id.split(':');
+    return hx.content.template(t).generate(Number(seed), context as ContextId);
+  };
+  const right = () => String(problem().answer.value);
+  const attempts = () => hx.store.getDay(hx.ctx.today()).attempts;
+  const sessions = () => hx.store.getDay(hx.ctx.today()).sessions;
+
+  /** Answer the problem on screen with one hint first (right, but not solo), then move on. */
+  const answerWithHint = async () => {
+    press('h');
+    press('Escape');
+    hx.clock.advance(20_000);
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+  };
+
+  beforeEach(() => {
+    document.documentElement.dataset.motion = 'reduced';
+    hx = createHarness();
+    hx.seed(SKILL, { status: 'learning', lessonDone: true });
+    unmount = null;
+  });
+
+  afterEach(() => {
+    unmount?.();
+    hx.dispose();
+    delete document.documentElement.dataset.motion;
+    delete document.body.dataset.overlay;
+  });
+
+  it('a library practice set starts a bonus session, marks practice in progress, and closes the session on unmount', async () => {
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    expect(q(hx.host, 'problem')).not.toBeNull();
+    expect(sessions()).toHaveLength(1);
+    expect(sessions()[0]).toMatchObject({ kind: 'bonus' });
+    expect(sessions()[0].endedAt).toBeUndefined();
+    expect(hx.store.getMeta().inProgress).toMatchObject({ skillId: SKILL, stage: 'practice' });
+    // Curated seeds, in order.
+    expect(problem().seed).toBe(1);
+    hx.clock.advance(60_000);
+    unmount();
+    unmount = null;
+    expect(sessions()[0].endedAt).toBeDefined();
+  });
+
+  it('walks curated seeds problem by problem and ends after the problem cap', async () => {
+    const spec: FlowSpec = { kind: 'bonus', items: [{ kind: 'practice', title: 'Practice', minutes: 40, skillId: SKILL, maxProblems: 2 }] };
+    unmount = runFlow(hx.ctx, hx.host, spec);
+    await flush();
+    expect(problem().seed).toBe(1);
+    await answerWithHint();
+    expect(problem().seed).toBe(2);
+    expect(q(hx.host, 'problem-header')?.textContent).toContain('Problem 2');
+    await answerWithHint();
+    expect(q(hx.host, 'debrief')).not.toBeNull();
+    expect(hx.store.getMeta().inProgress).toBeUndefined();
+    expect(sessions()[0].endedAt).toBeDefined();
+    expect(attempts().map((a) => a.hintRung)).toEqual([1, 1]);
+  });
+
+  it('ends practice when the skill reaches confirming, with a calm moment, then the debrief', async () => {
+    hx.seed(SKILL, { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'] });
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    hx.clock.advance(30_000);
+    submit(hx.host, right());
+    expect(hx.store.getSkill(SKILL).status).toBe('confirming');
+    expect(q(hx.host, 'readout')?.textContent).toContain('CONFIRMING');
+    // The next skill unlocks the moment this one is confirming.
+    expect(hx.store.getSkill('w1.work-backward').status).not.toBe('locked');
+    click(hx.host, 'next');
+    await flush();
+    const moment = q(hx.host, 'mastered');
+    expect(moment?.textContent).toContain('Three on your own, in two settings.');
+    expect(moment?.textContent).toContain('Working backward from a target speed is unlocked.');
+    press(' ');
+    await flush();
+    expect(q(hx.host, 'debrief')?.textContent).toContain('on your own');
+    expect(hx.store.getMeta().inProgress).toBeUndefined();
+  });
+
+  it('when time is up the current problem is finished first', async () => {
+    const spec: FlowSpec = { kind: 'bonus', items: [{ kind: 'practice', title: 'Practice', minutes: 5, skillId: SKILL }] };
+    unmount = runFlow(hx.ctx, hx.host, spec);
+    await flush();
+    hx.clock.advance(6 * 60_000);
+    // Still on the problem: nothing cuts it off.
+    expect(q(hx.host, 'problem')).not.toBeNull();
+    await answerWithHint();
+    expect(q(hx.host, 'time-up')).not.toBeNull();
+    click(hx.host, 'continue');
+    await flush();
+    expect(q(hx.host, 'debrief')).not.toBeNull();
+  });
+
+  it('"Wrap up" ends practice early, and the debrief counts the work', async () => {
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    hx.clock.advance(40_000);
+    submit(hx.host, String(problem().answer.value * 9)); // flipped-ratio for these gears
+    click(hx.host, 'wrap-up');
+    await flush();
+    const debrief = q(hx.host, 'debrief');
+    expect(debrief).not.toBeNull();
+    expect(debrief?.textContent).toContain('Flipped the ratio');
+    click(hx.host, 'notebook-link');
+    click(hx.host, 'home');
+    expect(hx.navigated).toEqual(['notebook', 'home']);
+  });
+
+  it('End asks first, in the page; Esc keeps going; End shows the debrief and closes the session', async () => {
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    click(hx.host, 'end');
+    const confirm = q(hx.host, 'confirm') as HTMLElement;
+    expect(confirm.hidden).toBe(false);
+    expect(confirm.textContent).toContain('End the session?');
+    expect(confirm.textContent).toContain('Everything so far is saved.');
+    // While it is open, session keys do nothing but Esc.
+    press('h');
+    expect((q(hx.host, 'hints') as HTMLElement).hidden).toBe(true);
+    press('Escape');
+    expect(confirm.hidden).toBe(true);
+    expect(q(hx.host, 'problem')).not.toBeNull();
+    click(hx.host, 'end');
+    click(hx.host, 'confirm-end');
+    await flush();
+    expect(q(hx.host, 'debrief')).not.toBeNull();
+    expect(sessions()[0].endedAt).toBeDefined();
+  });
+
+  it('keyboard: ignored under an app overlay; H in the answer field is typing; Esc closes the hint panel', async () => {
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    const panel = q(hx.host, 'hints') as HTMLElement;
+
+    document.body.dataset.overlay = 'command';
+    press('h');
+    expect(panel.hidden).toBe(true);
+    delete document.body.dataset.overlay;
+
+    const input = q<HTMLInputElement>(hx.host, 'input') as HTMLInputElement;
+    press('h', {}, input);
+    expect(panel.hidden).toBe(true);
+
+    press('h');
+    expect(panel.hidden).toBe(false);
+    const esc = press('Escape');
+    expect(panel.hidden).toBe(true);
+    expect(esc.defaultPrevented).toBe(true);
+
+    // Space moves on only once the problem is answered, and never from inside the field.
+    hx.clock.advance(10_000);
+    submit(hx.host, right());
+    document.body.dataset.overlay = 'command';
+    press(' ');
+    expect(problem().seed).toBe(1);
+    delete document.body.dataset.overlay;
+    press(' ');
+    await flush();
+    expect(problem().seed).toBe(2);
+  });
+
+  it('the lesson: picture first, then why, the worked example, a guided try-it; then done, with practice offered', async () => {
+    hx.seed(SKILL, { status: 'ready', lessonDone: false });
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', lessonSkill: SKILL });
+    await flush();
+    expect(sessions()[0]).toMatchObject({ kind: 'bonus' });
+    expect(hx.store.getMeta().inProgress).toMatchObject({ skillId: SKILL, stage: 'lesson' });
+    const stage = () => q(hx.host, 'stage-label')?.textContent ?? '';
+    const next = async () => {
+      click(hx.host, 'continue');
+      await flush();
+    };
+    expect(stage()).toContain('The plate');
+    await next();
+    expect(stage()).toContain('The picture');
+    expect(hx.host.querySelector('.ss-hero-art .fig')).not.toBeNull();
+    await next();
+    expect(stage()).toContain('Why it works');
+    await next();
+    expect(stage()).toContain('Worked example');
+    // The example's steps come one at a time, each on its own press.
+    const steps = () => hx.host.querySelectorAll('.ss-wstep:not([hidden])').length;
+    const before = steps();
+    await next();
+    expect(steps()).toBe(before + 1);
+    for (let i = 0; i < 12 && !stage().includes('Your turn'); i++) await next();
+    expect(stage()).toContain('Your turn');
+    expect(attempts()).toHaveLength(0);
+
+    // Seed 0 try-it: 2/5 of a turn, then 80 RPM.
+    submit(hx.host, '2/5');
+    submit(hx.host, '80');
+    expect(attempts()).toHaveLength(1);
+    expect(attempts()[0]).toMatchObject({ mode: 'lesson', guided: true, correct: true });
+    click(hx.host, 'next');
+    await flush();
+    expect(hx.store.getSkill(SKILL).lessonDone).toBe(true);
+    expect(hx.store.getMeta().inProgress).toBeUndefined();
+    expect(q(hx.host, 'lesson-done')).not.toBeNull();
+    click(hx.host, 'done');
+    expect(hx.navigated).toEqual(['home']);
+    expect(sessions()[0].endedAt).toBeDefined();
+  });
+
+  it('a warm-up mistake item: a right first answer can beat the pattern', async () => {
+    hx.store.putMistake({
+      tag: 'flipped-ratio',
+      count: 2,
+      firstSeen: '2026-12-01',
+      lastSeen: '2026-12-07',
+      lastSkillId: SKILL,
+      lastTemplateId: 'w1.speed.slow-down',
+      beatStreak: 2,
+      beatDays: ['2026-12-08', '2026-12-09'],
+      reviewStage: 1,
+      nextReview: '2026-12-10',
+      status: 'active',
+      updatedAt: '2026-12-09T18:00:00.000Z',
+    });
+    const spec: FlowSpec = {
+      kind: 'normal',
+      planKind: 'normal',
+      items: [{ kind: 'warmup', title: 'Warm-up', minutes: 5, reviews: [{ skillId: SKILL, templateId: 'w1.speed.slow-down', reason: 'mistake', tag: 'flipped-ratio' }] }],
+    };
+    unmount = runFlow(hx.ctx, hx.host, spec);
+    await flush();
+    expect(q(hx.host, 'frame-label')?.textContent).toBe('Warm-up · 1 of 1');
+    expect(q(hx.host, 'problem-header')?.textContent).toContain('Same idea, new setting');
+    expect(problem().seed).toBeGreaterThanOrEqual(10); // warm-ups use fresh seeds
+    hx.clock.advance(30_000);
+    submit(hx.host, right());
+    expect(attempts()[0]).toMatchObject({ mode: 'review', correct: true, retry: false });
+    expect(hx.store.getMistakes()[0].status).toBe('beaten');
+    expect(q(hx.host, 'result')?.textContent).toContain('Beaten');
+    expect(q(hx.host, 'result')?.textContent).toContain('Flipped the ratio');
+    click(hx.host, 'next');
+    await flush();
+    expect(q(hx.host, 'debrief')).not.toBeNull();
+  });
+
+  it("a normal session runs today's plan and records the session kind", async () => {
+    const spec = buildFlow(hx.ctx, { mode: 'short' });
+    expect(spec.kind).toBe('short');
+    expect(spec.items.length).toBeGreaterThan(0);
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal' });
+    await flush();
+    expect(sessions()[0]).toMatchObject({ kind: 'normal' });
+    expect(q(hx.host, 'problem') ?? q(hx.host, 'lesson')).not.toBeNull();
+    // The opening line is on screen (and would be spoken with the voice on).
+    expect(q(hx.host, 'caption')?.textContent?.length).toBeGreaterThan(0);
+  });
+
+  it('speaks each assistant line when the voice is on, and never when it is off', async () => {
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    hx.clock.advance(10_000);
+    submit(hx.host, right());
+    expect(q(hx.host, 'caption')?.textContent).toBeTruthy();
+    expect(hx.spoken).toHaveLength(0);
+    unmount();
+    hx.dispose();
+    hx = createHarness({ voice: true });
+    hx.seed(SKILL, { status: 'learning', lessonDone: true });
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    hx.clock.advance(10_000);
+    submit(hx.host, right());
+    await flush();
+    expect(hx.spoken).toEqual([q(hx.host, 'caption')?.textContent]);
+  });
+
+  it('a refresher pushes over the problem and comes back to it', async () => {
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    hx.clock.advance(20_000);
+    submit(hx.host, String(problem().answer.value * 9));
+    click(hx.host, 'try-again');
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    const second = problem().id;
+    hx.clock.advance(20_000);
+    submit(hx.host, String(problem().answer.value * 9));
+    expect(q(hx.host, 'step-back')).not.toBeNull();
+    click(hx.host, 'refresh');
+    await flush();
+    expect(q(hx.host, 'refresher')).not.toBeNull();
+    for (let i = 0; i < 12 && q(hx.host, 'refresher'); i++) {
+      click(hx.host, 'continue');
+      await flush();
+    }
+    expect(problem().id).toBe(second);
+    expect(q(hx.host, 'try-again')).not.toBeNull();
+  });
+});
