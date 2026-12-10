@@ -102,7 +102,7 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
     if (!available) return;
     const on = safe(() => ctx.voice.enabled(), false);
     voiceBtn.replaceChildren(speakerIcon(on, 20));
-    voiceBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    // The label names the action, so no aria-pressed (it would read "Mute voice, pressed" while unmuted).
     voiceBtn.setAttribute('aria-label', on ? 'Mute voice' : 'Unmute voice');
     voiceBtn.title = on ? 'Voice on' : 'Voice off';
   };

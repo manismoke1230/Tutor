@@ -368,6 +368,14 @@ describe('buildTodayPlan · welcome back', () => {
     expect(buildTodayPlan(planInput({ meta: mkMeta({ prevVisit: '2026-10-01' }) })).kind).toBe('normal');
   });
 
+  it('is not used when the other device logged practice since (a stale prevVisit from this device’s cache)', () => {
+    const recent = [mkDay('2026-12-09', [mkAttempt({ skillId: MULT, templateId: 'w1.mult.rpm', at: iso('2026-12-09', 18) })])];
+    expect(buildTodayPlan(planInput({ states, recent, meta: mkMeta({ prevVisit: '2026-11-27' }) })).kind).toBe('normal');
+    // Practice older than the visit gap changes nothing; neither does today's own log.
+    const old = [mkDay('2026-11-26', [mkAttempt({ skillId: MULT, at: iso('2026-11-26', 18) })]), mkDay(TODAY, [mkAttempt({ skillId: MULT, at: iso(TODAY, 8) })])];
+    expect(buildTodayPlan(planInput({ states, recent: old, meta: mkMeta({ prevVisit: '2026-11-27' }) })).kind).toBe('welcome-back');
+  });
+
   it('re-checks the last three practised skills, then the other due items, then carries on', () => {
     const plan = buildTodayPlan(planInput({ states, mistakes, meta: mkMeta({ prevVisit: '2026-11-27' }) }));
     expect(plan.kind).toBe('welcome-back');

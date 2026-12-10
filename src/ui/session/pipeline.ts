@@ -8,7 +8,7 @@
 import type {
   AttemptMode, AttemptRecord, HintRung, MasteryEvent, MistakeTag, ProblemInstance, ReviewItem, SkillId, SkillState,
 } from '../../types';
-import { recordAttempt, recordMistake, recordMistakeReview, refreshUnlocks } from '../../engine/mastery';
+import { isSolo, recordAttempt, recordHintOpened, recordMistake, recordMistakeReview, refreshUnlocks } from '../../engine/mastery';
 import type { SessionEnv } from './env';
 
 export interface AttemptInput {
@@ -90,7 +90,9 @@ export function commitAttempt(env: SessionEnv, input: AttemptInput): AttemptOutc
     const m = store.getMistakes().find((x) => x.tag === review.tag);
     if (m) {
       try {
-        const r = recordMistakeReview(m, a.correct, today, now);
+        // Like a skill review, only a solo answer passes: a hint (or the full solution, then
+        // copying it) must not count toward beating the pattern.
+        const r = recordMistakeReview(m, a.correct && isSolo(a), today, now);
         store.putMistake(r.state);
         if (r.beaten) beaten = m.tag;
       } catch (err) {
@@ -110,6 +112,18 @@ export function commitAttempt(env: SessionEnv, input: AttemptInput): AttemptOutc
   const unlock = unlockPass(env);
   events.push(...unlock.events);
   return { attempt: a, state, events, unlocked: unlock.unlocked, beaten };
+}
+
+/** The first hint on a problem, before any answer: the solo streak ends now (answered or not). */
+export function commitHintOpened(env: SessionEnv, skillId: SkillId): void {
+  const { store } = env.ctx;
+  try {
+    const prev = store.getSkill(skillId);
+    const next = recordHintOpened(prev, env.nowISO());
+    if (next !== prev) store.putSkill(next);
+  } catch (err) {
+    console.warn('[session] recordHintOpened failed', err);
+  }
 }
 
 /** refreshUnlocks over every skill; stores the changed states. */

@@ -46,10 +46,11 @@ export function cornerScreen(env: SessionEnv, lesson: Lesson, onDone: () => void
     h('p', { class: 'label ss-corner-label' }, `${lesson.plate} · ${lesson.title}`),
     h('h1', { class: 'ss-title ss-corner-title', tabindex: '-1' }, corner.title),
     body,
-    actionRow([{ label: 'Continue', onClick: onDone, kind: 'primary', key: 'Space', ss: 'continue' }]),
+    actionRow([{ label: 'Continue', onClick: () => finish(), kind: 'primary', key: 'Space', ss: 'continue' }]),
   );
   let blocks: BlocksHandle | null = null;
   let done = false;
+  // Once only, by key or click: a double click must not skip the next plan item.
   const finish = () => {
     if (done) return;
     done = true;
@@ -87,6 +88,14 @@ export interface CalmOptions {
 export function calmScreen(o: CalmOptions): Screen {
   const art = o.ornament === 'check' ? checkMark('ss-check ss-check-xl') : scaleRule('ss-rule ss-calm-rule');
   const title = h('h1', { class: 'ss-calm-title', tabindex: '-1' }, o.title);
+  // One choice per screen, by key or click: a double click must not skip the next plan item.
+  let used = false;
+  const once = (fn: () => void) => () => {
+    if (used) return;
+    used = true;
+    fn();
+  };
+  const actions = o.actions.map((a) => ({ ...a, onClick: once(a.onClick) }));
   const el = h(
     'div',
     { class: 'ss-screen ss-calm', 'data-ss': o.ss ?? 'calm' },
@@ -95,10 +104,9 @@ export function calmScreen(o: CalmOptions): Screen {
     title,
     o.body ? h('p', { class: 'ss-calm-body' }, o.body) : null,
     o.readout ?? null,
-    actionRow(o.actions, 'ss-foot ss-foot-static ss-calm-actions'),
+    actionRow(actions, 'ss-foot ss-foot-static ss-calm-actions'),
   );
-  const primary = o.actions.find((a) => a.kind === 'primary') ?? o.actions[0];
-  let used = false;
+  const primary = actions.find((a) => a.kind === 'primary') ?? actions[0];
   return {
     el,
     enter: () => {
@@ -108,7 +116,6 @@ export function calmScreen(o: CalmOptions): Screen {
     },
     onKey: (key) => {
       if ((key === 'space' || key === 'enter') && primary && !used) {
-        used = true;
         primary.onClick();
         return true;
       }

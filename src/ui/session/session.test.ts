@@ -292,6 +292,71 @@ describe('session flows', () => {
     expect(q(hx.host, 'debrief')).not.toBeNull();
   });
 
+  it('a double click never skips ahead: warm-up Next, the corner and a calm moment each move on once', async () => {
+    const spec: FlowSpec = {
+      kind: 'normal',
+      items: [
+        {
+          kind: 'warmup', title: 'Warm-up', minutes: 5,
+          reviews: [
+            { skillId: SKILL, templateId: 'w1.speed.slow-down', reason: 'skill-review' },
+            { skillId: SKILL, templateId: 'w1.speed.slow-down', reason: 'skill-review' },
+          ],
+        },
+        { kind: 'practice', title: 'Practice', minutes: 1, skillId: SKILL },
+        { kind: 'corner', title: "Engineer's corner", minutes: 3, skillId: SKILL },
+        { kind: 'check', title: 'Solo check', minutes: 5, skillId: SKILL },
+      ],
+    };
+    const dbl = (ss: string) => {
+      const b = q<HTMLButtonElement>(hx.host, ss) as HTMLButtonElement;
+      b.click();
+      b.click();
+    };
+    unmount = runFlow(hx.ctx, hx.host, spec);
+    await flush();
+    hx.clock.advance(10_000);
+    submit(hx.host, right());
+    dbl('next');
+    await flush();
+    expect(q(hx.host, 'frame-label')?.textContent).toBe('Warm-up · 2 of 2');
+    hx.clock.advance(10_000);
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    // Practice (one minute): the first answer ends it on time, then the calm "time is up" moment.
+    hx.clock.advance(2 * 60_000);
+    press('h');
+    press('Escape');
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    expect(q(hx.host, 'time-up')).not.toBeNull();
+    dbl('continue');
+    await flush();
+    expect(q(hx.host, 'corner')).not.toBeNull();
+    dbl('continue');
+    await flush();
+    expect(q(hx.host, 'frame-label')?.textContent).toBe('Solo check · no hints');
+    expect(q(hx.host, 'debrief')).toBeNull();
+  });
+
+  it('a session that crosses midnight reports every answer in the debrief', async () => {
+    hx.clock.advance((6 * 60 + 58) * 60_000); // 23:58
+    unmount = mountSession(hx.ctx, hx.host, { mode: 'normal', practiceSkill: SKILL });
+    await flush();
+    hx.clock.advance(20_000);
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    hx.clock.advance(5 * 60_000); // 00:03 the next day
+    submit(hx.host, right());
+    click(hx.host, 'end');
+    click(hx.host, 'confirm-end');
+    await flush();
+    expect(q(hx.host, 'debrief')?.querySelector('h1')?.getAttribute('aria-label')).toBe('2 of 2 on your own');
+  });
+
   it("a normal session runs today's plan and records the session kind", async () => {
     const spec = buildFlow(hx.ctx, { mode: 'short' });
     expect(spec.kind).toBe('short');

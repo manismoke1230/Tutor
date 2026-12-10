@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttemptRecord, LocalDate, MasteryEvent, SkillDef, SkillState, SkillStatus } from '../types';
 import {
-  defaultSkillState, isSolo, markLessonDone, markLessonStarted, recordAttempt, recordMistake,
+  defaultSkillState, isSolo, markLessonDone, markLessonStarted, recordAttempt, recordHintOpened, recordMistake,
   recordMistakeReview, refreshUnlocks, stepBackTarget,
 } from './mastery';
 import {
@@ -298,6 +298,25 @@ describe('recordAttempt · never re-locks, never demotes solid', () => {
         }
       }
     }
+  });
+});
+
+describe('recordHintOpened', () => {
+  it('ends the solo streak before any answer, so a twin after the full solution starts from zero', () => {
+    const start = mkState(SPEED, { status: 'learning', soloStreak: 2, streakContexts: ['robot', 'car'] });
+    expect(recordHintOpened(start, NOW)).toMatchObject({ status: 'learning', soloStreak: 0, streakContexts: [], updatedAt: NOW });
+    const after = play(recordHintOpened(start, NOW), [{ a: { ...solo('bike', 'twin') } }]).state;
+    expect(after).toMatchObject({ status: 'learning', soloStreak: 1 });
+  });
+
+  it('sends a confirming skill back to learning, keeps solid solid, and is a no-op with nothing to reset', () => {
+    const confirming = mkState(SPEED, { status: 'confirming', soloStreak: 3, streakContexts: ['robot', 'car'], confirmAfter: FRI });
+    const r = recordHintOpened(confirming, NOW);
+    expect(r).toMatchObject({ status: 'learning', soloStreak: 0 });
+    expect('confirmAfter' in r).toBe(false);
+    expect(recordHintOpened(mkState(SPEED, { status: 'solid', soloStreak: 4, streakContexts: ['car'] }), NOW)).toMatchObject({ status: 'solid', soloStreak: 0 });
+    const fresh = deepFreeze(mkState(SPEED, { status: 'learning' }));
+    expect(recordHintOpened(fresh, NOW)).toBe(fresh);
   });
 });
 

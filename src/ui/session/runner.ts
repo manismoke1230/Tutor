@@ -100,6 +100,7 @@ export class Runner {
   private token = 0;
   private readonly startISO: string;
   private readonly startMs: number;
+  private readonly startDate: string;
   private readonly cleanups: (() => void)[] = [];
 
   constructor(
@@ -117,6 +118,7 @@ export class Runner {
     this.root = h('div', { class: 'ss', 'data-ss': 'session' }, this.frame.el, this.frame.captionEl, this.stage, this.frame.confirmEl);
     this.startISO = ctx.now().toISOString();
     this.startMs = ctx.now().getTime();
+    this.startDate = ctx.today();
   }
 
   start(): void {
@@ -239,7 +241,13 @@ export class Runner {
   private debriefData(): DebriefData {
     const { store } = this.ctx;
     const today = this.env.today();
-    const summary = guard(() => sessionSummary(store.getDay(today), this.startISO), { solo: 0, hinted: 0, sawSolution: 0, wrong: 0, tags: [], minutes: 0 }, 'sessionSummary');
+    // A late-night session can cross midnight: its answers then sit in two day logs.
+    const log = () => {
+      const day = store.getDay(today);
+      if (this.startDate === today) return day;
+      return { ...day, attempts: [...store.getDay(this.startDate).attempts, ...day.attempts] };
+    };
+    const summary = guard(() => sessionSummary(log(), this.startISO), { solo: 0, hinted: 0, sawSolution: 0, wrong: 0, tags: [], minutes: 0 }, 'sessionSummary');
     const total = summary.solo + summary.hinted + summary.sawSolution + summary.wrong;
     const elapsed = Math.max(1, Math.round((this.env.nowMs() - this.startMs) / 60_000));
     const tags = [...new Set(summary.tags)].filter((t) => t !== 'unknown');

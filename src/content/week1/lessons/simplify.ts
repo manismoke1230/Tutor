@@ -32,7 +32,7 @@ export const LESSON_SIMPLIFY: Lesson = {
     {
       kind: 'note',
       label: 'Lowest terms',
-      text: 'A fraction is in lowest terms when no whole number bigger than 1 divides both the top and the bottom. Dividing by the biggest number that fits both, the greatest common factor, gets you there in one step. Smaller steps work too: divide by 2, 3 or 5 again and again until nothing else fits.',
+      text: 'A fraction is in lowest terms when no whole number bigger than 1 divides both the top and the bottom. Dividing by the biggest number that fits both, the greatest common factor, gets you there in one step. Smaller steps work too: divide both by any number that fits, again and again, until only 1 fits. Check 2, 3, 5 and 7, and the smaller number itself: 11 divides both 11 and 55.',
     },
   ],
   worked: {

@@ -236,13 +236,26 @@ function planContext(input: PlanInput): PlanContext {
   };
 }
 
+/** The last day before today with practice logged on any device. Day logs merge across devices;
+ *  prevVisit does not always: a device fills it in at boot from its own cache, which may predate
+ *  visits made on the other device since. */
+function lastActiveBefore(ctx: PlanContext): LocalDate | undefined {
+  let best: LocalDate | undefined;
+  for (const d of ctx.input.recent) {
+    if (d.date < ctx.today && (d.attempts.length > 0 || d.sessions.length > 0) && (!best || d.date > best)) best = d.date;
+  }
+  return best;
+}
+
 function planKind(ctx: PlanContext): TodayPlan['kind'] {
   const hour = ctx.input.now.getHours();
   if (hour >= LATE_FROM_HOUR || hour < LATE_UNTIL_HOUR) return 'late-night';
   if (ctx.input.mode === 'short') return 'short';
   // registerVisit has already moved the previous visit day into prevVisit.
   const prev = ctx.input.meta.prevVisit;
-  if (ctx.learnedAny && prev && daysBetween(prev, ctx.today) >= WELCOME_BACK_DAYS) return 'welcome-back';
+  const active = lastActiveBefore(ctx);
+  const last = prev && active && active > prev ? active : prev;
+  if (ctx.learnedAny && last && daysBetween(last, ctx.today) >= WELCOME_BACK_DAYS) return 'welcome-back';
   return ctx.focus ? 'normal' : 'all-caught-up';
 }
 

@@ -23,7 +23,7 @@ const outSpeed = (p: SpeedParams): number => (p.X * p.d) / p.T;
 function speedPrompt(p: SpeedParams, ctx: Ctx): TML {
   const s = skinFor(ctx, p.d, p.T);
   if (s.chain) {
-    return `On a bike, a ${n(p.d)}T chainring drives a ${n(p.T)}T rear cog through the chain. You pedal at ${n(p.X)} RPM. How fast does the rear wheel turn?`;
+    return `On a bike, ${an(p.d)} ${n(p.d)}T chainring drives ${an(p.T)} ${n(p.T)}T rear cog through the chain. You pedal at ${n(p.X)} RPM. How fast does the rear wheel turn?`;
   }
   if (ctx === 'drill' && p.d > p.T) {
     return `On a hand drill, you turn the handle at ${n(p.X)} RPM. Its ${n(p.d)}T crank wheel drives ${an(p.T)} ${n(p.T)}T pinion on the chuck. How fast does the chuck turn?`;

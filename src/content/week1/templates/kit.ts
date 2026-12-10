@@ -433,7 +433,8 @@ export const slip = (target: number): Probe => (p) => {
   if (a.length !== b.length) return false;
   const diff: number[] = [];
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff.push(i);
-  if (diff.length === 1) return Math.abs(Number(a[diff[0]]) - Number(b[diff[0]])) === 1;
+  // One digit off by one, but not a leading digit that doubles or halves the answer (100 for 200).
+  if (diff.length === 1) return Math.abs(Number(a[diff[0]]) - Number(b[diff[0]])) === 1 && Math.abs(v - target) <= 0.25 * target;
   return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
 };
 
@@ -446,10 +447,47 @@ function apply(r: Rule, p: ParsedAnswer): Diagnosis {
 /** Final-answer verdict: generic check first, then the template's known mistakes, then a nudge. */
 export function judge(p: ParsedAnswer, spec: AnswerSpec, o: { right: TML; rules: Rule[]; otherwise: TML }): Diagnosis {
   const base = checkAnswer(p, spec);
-  if (base.correct) return { correct: true, feedback: o.right };
+  if (base.correct) {
+    // "Write it in lowest terms" asks for a fraction: 0.75 is the right amount but skips the skill.
+    if (spec.kind === 'fraction' && spec.requireSimplest && p.form === 'decimal') {
+      return { correct: false, almost: true, feedback: `Right amount, but as a decimal. This one asks for a fraction in lowest terms, written with a slash, ${example(spec)}.` };
+    }
+    return { correct: true, feedback: o.right };
+  }
   for (const r of o.rules) if (r.test(p)) return apply(r, p);
+  const decimalRatio = decimalRatioCheck(p, spec);
+  if (decimalRatio) return decimalRatio;
+  if (base.almost && base.tag === undefined) return { ...base, feedback: withExample(base.feedback, spec) };
   if (base.almost || (base.tag !== undefined && base.tag !== 'unknown')) return base;
   return { correct: false, tag: 'unknown', feedback: o.otherwise };
+}
+
+/** The spec's own format example ("like 4:3"), which is never the answer or the answer flipped. */
+function example(spec: AnswerSpec): string {
+  const ph = spec.placeholder?.replace(/\s+or a decimal$/, '');
+  if (ph && /^like \d/.test(ph)) return ph;
+  return spec.kind === 'ratio' ? `like ${ratioPlaceholder(spec.a ?? 1, spec.b ?? 1).slice(5)}` : `like ${fractionPlaceholder(spec.num ?? 1, spec.den ?? 1).slice(5)}`;
+}
+
+/** The generic checker's format nudges end with a fixed example (", like 3:1."), which can be the
+ *  answer or the answer flipped. Swap in the spec's own example. */
+function withExample(feedback: TML, spec: AnswerSpec): TML {
+  return feedback.replace(/, like \d+[:/]\d+\.$/, `, ${example(spec)}.`);
+}
+
+/** A ratio typed with a decimal part, like 2.5:1 (the way car specs write it), when the question wants
+ *  whole numbers in lowest terms. Not a mistake pattern, so no tag. */
+function decimalRatioCheck(p: ParsedAnswer, spec: AnswerSpec): Diagnosis | null {
+  if (spec.kind !== 'ratio' || p.form !== 'ratio' || p.a === undefined || p.b === undefined || p.value === undefined) return null;
+  if (isWhole(p.a) && isWhole(p.b)) return null;
+  const off = Math.abs(p.value - spec.value);
+  if (off <= 1e-9 * Math.max(1, spec.value)) {
+    return { correct: false, almost: true, feedback: `Right size: that's the same ratio written “to 1”, the way car specs do it. Here, give it with whole numbers in lowest terms, ${example(spec)}.` };
+  }
+  if (off <= 0.006 * Math.max(1, spec.value)) {
+    return { correct: false, almost: true, feedback: `Close, but that decimal is rounded. Use the whole tooth counts and simplify, so the ratio is exact, ${example(spec)}.` };
+  }
+  return null;
 }
 
 /** A guided step's misconception check: null means "use the generic checker". */
@@ -566,18 +604,30 @@ export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
     return { params: def.random(createRng(mixSeed(def.id, s, ctx)), ctx), context: ctx };
   };
 
-  const twinOf = (s: number, ctx: Ctx, params: P): P => {
+  /** The similar problem (hint rung 3): different numbers AND a different answer, or the hint
+   *  would hand over the answer. Some settings always give the same answer (an engine's timing
+   *  gears are always 2:1), so as a last resort the twin borrows another setting. */
+  const twinOf = (s: number, ctx: Ctx, params: P): { params: P; ctx: Ctx } => {
     const rng = createRng(mixSeed(def.id, s, ctx, 'twin'));
     const key = def.key(params);
+    const value = def.build(params, ctx).answer.value;
+    const fresh = (tw: P, c: Ctx) => def.key(tw) !== key && Math.abs(def.build(tw, c).answer.value - value) > 1e-9;
     for (let i = 0; i < 40; i++) {
       const tw = def.random(rng, ctx, params);
-      if (def.key(tw) !== key) return tw;
+      if (fresh(tw, ctx)) return { params: tw, ctx };
     }
     for (let i = 0; i < 40; i++) {
       const tw = def.random(rng, ctx);
-      if (def.key(tw) !== key) return tw;
+      if (fresh(tw, ctx)) return { params: tw, ctx };
     }
-    return def.curated.map((c) => c.params).find((c) => def.key(c) !== key) ?? params;
+    for (const c of rng.shuffle(def.contexts.filter((x) => x !== ctx))) {
+      for (let i = 0; i < 10; i++) {
+        const tw = def.random(rng, c, params);
+        if (fresh(tw, c)) return { params: tw, ctx: c };
+      }
+    }
+    const tw = def.curated.map((c) => c.params).find((c) => def.key(c) !== key) ?? params;
+    return { params: tw, ctx };
   };
 
   const generate = (seed: number, context?: Ctx): ProblemInstance => {
@@ -585,7 +635,7 @@ export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
     const b = def.build(params, ctx);
     const w = def.work(params, ctx);
     const twin = twinOf(seedIndex(seed), ctx, params);
-    const tw = def.work(twin, ctx);
+    const tw = def.work(twin.params, twin.ctx);
     const inst: ProblemInstance = {
       id: `${def.id}:${seed}:${ctx}`,
       templateId: def.id,
@@ -598,7 +648,7 @@ export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
       hints: {
         bigIdea: b.bigIdea,
         firstStep: b.firstStep,
-        similar: { prompt: def.prompt(twin, ctx), steps: tw.lines, answer: tw.answer },
+        similar: { prompt: def.prompt(twin.params, twin.ctx), steps: tw.lines, answer: tw.answer },
       },
       solution: [...w.lines, `**Answer:** ${w.answer}.`, w.check],
       diagnose: guard(b.diagnose, b.answer),

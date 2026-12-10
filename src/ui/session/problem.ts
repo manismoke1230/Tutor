@@ -25,7 +25,7 @@ import type { SessionEnv } from './env';
 import { createAnswerField, type AnswerField } from './answer';
 import { HintLadder } from './hints';
 import { createHold, type HoldHandle } from './hold';
-import { commitAttempt, type AttemptOutcome } from './pipeline';
+import { commitAttempt, commitHintOpened, type AttemptOutcome } from './pipeline';
 import type { SessionKey } from './keys';
 import { button, checkMark, figureCaption, focusQuietly, guard, reveal, safeFigure } from './util';
 
@@ -142,6 +142,7 @@ export class ProblemView {
   private lastState: SkillState | undefined;
   private solvedSolo = false;
   private solved = false;
+  private finished = false;
 
   // Guided walk.
   private stepIndex = 0;
@@ -218,8 +219,12 @@ export class ProblemView {
           onToggle: (open) => this.onLadderToggle(open),
           // Closing the hints means "back to work": on a keyboard, land in the answer field so Enter
           // checks an answer instead of re-opening the hints from the focused "I'm stuck" button.
+          // A pending refresher offer waits for a deliberate choice: focusing the field would dismiss it
+          // (and focusing its buttons would let a stray Enter pick one), so land on the verdict instead.
           returnFocus: () =>
-            !env.touch() && (this.phase === 'answer' || this.phase === 'wrong') ? this.field.input : (this.stuckBtn ?? this.field.input),
+            this.stepBackTo
+              ? this.result.querySelector<HTMLElement>('[data-ss="verdict"]')
+              : !env.touch() && (this.phase === 'answer' || this.phase === 'wrong') ? this.field.input : (this.stuckBtn ?? this.field.input),
         })
       : null;
     if (this.ladder) this.el.append(this.ladder.el, this.ladder.scrim);
@@ -616,6 +621,7 @@ export class ProblemView {
 
   /** "Refresh": the refresher runs, then this problem is waiting as it was. */
   private acceptStepBack(to: SkillId): void {
+    if (this.stepBackTo !== to) return; // already settled (a double click must not push two refreshers)
     this.clearStepBack();
     this.opts.onRefresh?.(to);
   }
@@ -650,6 +656,11 @@ export class ProblemView {
   }
 
   private onRung(rung: 1 | 2 | 3 | 4): void {
+    // A hint before the first answer ends the solo streak at once: the problem may never be
+    // answered (full solution → twin), and the twin must not carry the streak on.
+    if (this.maxRung === 0 && this.submissions === 0 && !this.guided && this.opts.mode !== 'lesson') {
+      commitHintOpened(this.opts.env, this.opts.problem.skillId);
+    }
     if (rung > this.maxRung) this.maxRung = rung;
     if (rung === 4) this.opts.env.say({ kind: 'solution-shown' });
     else this.opts.env.say({ kind: 'hint', rung });
@@ -710,6 +721,10 @@ export class ProblemView {
   }
 
   private finish(): void {
+    // Once only: a double click on "Next" (the old screen stays clickable while it fades out)
+    // must not move the flow on twice and skip the next problem or plan item.
+    if (this.finished) return;
+    this.finished = true;
     this.ladder?.close();
     this.opts.onDone(this.snapshot());
   }

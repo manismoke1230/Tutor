@@ -241,7 +241,9 @@ function turnsBuild(p: TurnsParams, ctx: Ctx): Built {
     const rules: Rule[] = [flipped, topOnly];
     if (Math.abs(T - d) > 0) {
       rules.push(rule('added-instead', isAnyPlain([Math.abs(T - d)]),
-        `You found the difference in teeth. A ratio compares by dividing, not subtracting: how many times does ${n(d)} go into ${n(T)}?`));
+        fast
+          ? `You found the difference in teeth. A ratio compares by dividing, not subtracting: what is ${n(T)} ÷ ${n(d)}?`
+          : `You found the difference in teeth. A ratio compares by dividing, not subtracting: how many times does ${n(d)} go into ${n(T)}?`));
     }
     return {
       figure,

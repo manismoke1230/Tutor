@@ -68,7 +68,7 @@ const BY_TAG: Record<MistakeTag, Omit<MistakeInfo, 'tag'>> = {
       {
         kind: 'note',
         label: 'Habit',
-        text: 'Before you check an answer, ask: is there a number that goes into both? Try 2, 3 and 5 first. If one fits, divide both numbers by it, then ask again.',
+        text: 'Before you check an answer, ask: is there a number bigger than 1 that goes into both? Try 2, 3, 5 and 7, and the smaller number itself. If one fits, divide both numbers by it, then ask again.',
       },
       {
         kind: 'p',
@@ -127,7 +127,7 @@ const BY_TAG: Record<MistakeTag, Omit<MistakeInfo, 'tag'>> = {
     fix: [
       {
         kind: 'p',
-        text: "Gears compare by “how many times as big”, not “how many more”. A 36T gear isn't 24 teeth more than a 12T gear in any way that matters for speed. It's 3 times as big, so the wheel turns 3 times slower.",
+        text: "Gears compare by “how many times as big”, not “how many more”. A 36T gear has 24 more teeth than a 12T gear, but that difference doesn't set the speed. What matters is that it's 3 times as big, so the wheel turns 3 times slower.",
       },
       {
         kind: 'figure',

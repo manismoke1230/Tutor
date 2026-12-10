@@ -200,6 +200,24 @@ describe('problem view: the attempt pipeline', () => {
     expect(q(hx.host, 'try-again')).not.toBeNull();
   });
 
+  it('closing the hints leaves a pending refresher offer waiting for a choice', () => {
+    const onRefresh = vi.fn();
+    mount({ onRefresh });
+    submit(hx.host, '720');
+    views[0].destroy();
+    views[0].el.remove();
+    const b = mount({ onRefresh, seed: 2, context: 'car' });
+    b.view.onKey('hint'); // hints open while answering
+    submit(hx.host, '625'); // second miss in a row: the offer appears beside the open hints
+    expect(q(hx.host, 'step-back')).not.toBeNull();
+    b.view.onKey('escape');
+    expect((q(hx.host, 'hints') as HTMLElement).hidden).toBe(true);
+    expect(q(hx.host, 'step-back')).not.toBeNull();
+    expect(q(hx.host, 'refresh')).not.toBeNull();
+    expect(b.view.onKey('enter')).toBe(true);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
   it('Refresh hands the skill to the runner', () => {
     const onRefresh = vi.fn();
     mount({ onRefresh });
@@ -219,6 +237,58 @@ describe('problem view: the attempt pipeline', () => {
     view.onKey('space');
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(onDone.mock.calls[0][0]).toMatchObject({ correct: true, solo: true, sawSolution: false });
+  });
+
+  it('Next moves on once, even on a double click (the old screen stays clickable while it fades)', () => {
+    const { onDone } = mount();
+    submit(hx.host, '80');
+    const next = q<HTMLButtonElement>(hx.host, 'next') as HTMLButtonElement;
+    next.click();
+    next.click();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('a double click on Refresh hands the skill over once', () => {
+    const onRefresh = vi.fn();
+    mount({ onRefresh });
+    submit(hx.host, '720');
+    views[0].destroy();
+    views[0].el.remove();
+    mount({ onRefresh, seed: 2, context: 'car' });
+    submit(hx.host, '625');
+    const refresh = q<HTMLButtonElement>(hx.host, 'refresh') as HTMLButtonElement;
+    refresh.click();
+    refresh.click();
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hint before any answer ends the solo streak at once (the problem may never be answered: solution, then twin)', () => {
+    hx.seed('w1.gear-speed', { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'] });
+    const { view } = mount();
+    view.onKey('hint');
+    expect(hx.store.getSkill('w1.gear-speed')).toMatchObject({ status: 'learning', soloStreak: 0, streakContexts: [] });
+    expect(attempts()).toHaveLength(0);
+  });
+
+  it('a hint in the lesson try-it leaves the streak alone (lesson answers never move mastery)', () => {
+    hx.seed('w1.gear-speed', { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'] });
+    const { view } = mount({ mode: 'lesson', guidedOnly: true, seed: 0, readout: false, header: '', allowWalk: false });
+    view.onKey('hint');
+    expect(hx.store.getSkill('w1.gear-speed').soloStreak).toBe(2);
+  });
+
+  it('a warm-up mistake item answered right after a hint does not count toward beating the pattern', () => {
+    hx.store.putMistake({
+      tag: 'flipped-ratio', count: 2, firstSeen: '2026-12-01', lastSeen: '2026-12-07', lastSkillId: 'w1.gear-speed',
+      lastTemplateId: 'w1.speed.speed-up', beatStreak: 2, beatDays: ['2026-12-08', '2026-12-09'], reviewStage: 1,
+      nextReview: '2026-12-10', status: 'active', updatedAt: '2026-12-09T18:00:00.000Z',
+    });
+    const { view } = mount({ mode: 'review', review: { skillId: 'w1.gear-speed', templateId: T, reason: 'mistake', tag: 'flipped-ratio' } });
+    view.onKey('hint');
+    submit(hx.host, '80');
+    expect(attempts()[0]).toMatchObject({ correct: true, hintRung: 1 });
+    expect(hx.store.getMistakes()[0]).toMatchObject({ status: 'active', beatStreak: 0, nextReview: '2026-12-11' });
+    expect(q(hx.host, 'result')?.textContent).not.toContain('Beaten');
   });
 
   it('the solo check has no hints and keeps the solution behind a hold', () => {

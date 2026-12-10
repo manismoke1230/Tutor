@@ -125,6 +125,14 @@ export function recordAttempt(
   return onMiss(counted, a, today, skill);
 }
 
+/** A hint opened before the first answer to a problem that counts (not a lesson, not guided):
+ *  "any hint resets the streak", even when the problem is then left unanswered (the full
+ *  solution, then a twin). Returns `state` itself when there is nothing to reset. */
+export function recordHintOpened(state: SkillState, now: Timestamp): SkillState {
+  if (state.soloStreak === 0 && state.streakContexts.length === 0 && state.status !== 'confirming') return state;
+  return { ...breakStreak(state), updatedAt: now };
+}
+
 export function markLessonStarted(state: SkillState, now: Timestamp): SkillState {
   return { ...state, status: state.status === 'ready' ? 'learning' : state.status, updatedAt: now };
 }

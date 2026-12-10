@@ -645,3 +645,114 @@ describe('SPEC §4 seed-0 problems', () => {
     expect(tpl('w1.back.teeth-for-ratio').generate(0).answer.value).not.toBe(45);
   });
 });
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * Content review fixes
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** The final value of a worked answer line: "80 RPM", "$\frac{9}{36} = \frac{1}{4}$ of a turn", "$5:2$", "$\frac{5}{2} = 2\frac{1}{2}$ turns". */
+function answerTmlValue(s: string): number {
+  const ratio = /(\d+):(\d+)/.exec(s);
+  if (ratio) return Number(ratio[1]) / Number(ratio[2]);
+  const fracs = [...s.matchAll(/(\d+)?\\frac\{(\d+)\}\{(\d+)\}/g)];
+  if (fracs.length > 0) {
+    const last = fracs[fracs.length - 1];
+    return Number(last[1] ?? 0) + Number(last[2]) / Number(last[3]);
+  }
+  return Number((/[\d,]+/.exec(s)?.[0] ?? 'NaN').replace(/,/g, ''));
+}
+
+describe('content review fixes', () => {
+  const check = (p: ProblemInstance, raw: string) => p.diagnose(parseAnswer(raw));
+
+  it('the similar problem (hint rung 3) never has the same answer, even where a setting always gives one answer', () => {
+    for (const tpl of WEEK1_TEMPLATES) {
+      for (let seed = 0; seed < 300; seed++) {
+        for (const ctx of contextsOf(tpl)) {
+          const p = tpl.generate(seed, ctx);
+          const twin = answerTmlValue(p.hints.similar.answer);
+          expect(Number.isFinite(twin), `${p.id}: ${p.hints.similar.answer}`).toBe(true);
+          expect(Math.abs(twin - p.answer.value) > 1e-9, `${p.id}: twin answer ${p.hints.similar.answer}`).toBe(true);
+        }
+      }
+    }
+    // An engine's timing gears are always 2:1, so its twin comes from another setting.
+    const p = simpTeeth.generate(2);
+    expect(p.context).toBe('engine');
+    expect(p.hints.similar.answer).not.toMatch(/\\frac\{1\}\{2\}/);
+  });
+
+  it('"write it in lowest terms" wants a fraction, not a decimal', () => {
+    const p = simpFraction.generate(0);
+    const d = check(p, '0.75');
+    expect(d).toMatchObject({ correct: false, almost: true });
+    expect(d.tag).toBeUndefined();
+    expect(d.feedback).not.toMatch(/3\/4|\\frac\{3\}\{4\}/);
+    expect(check(p, '3/4').correct).toBe(true);
+    // Where any equivalent form is fine, an exact decimal still is.
+    expect(check(fotTeeth.generate(0), '0.25').correct).toBe(true);
+    expect(check(ratioTurns.generate(1), '2.5').correct).toBe(true);
+  });
+
+  it('format nudges use an example that is never the answer or the answer flipped', () => {
+    for (const tpl of WEEK1_TEMPLATES) {
+      for (let seed = 0; seed < 200; seed++) {
+        const p = tpl.generate(seed);
+        const a = p.answer;
+        if (a.kind === 'number') continue;
+        const [x, y] = a.kind === 'ratio' ? [a.a ?? 0, a.b ?? 0] : [a.num ?? 0, a.den ?? 0];
+        const other = a.kind === 'ratio' ? `${x}/${y}` : `${x}:${y}`;
+        const d = check(p, other);
+        expect(d.correct, `${p.id} "${other}"`).toBe(false);
+        expect(d.feedback, `${p.id} "${other}"`).not.toMatch(new RegExp(`(?<!\\d)(${x}[:/]${y}|${y}[:/]${x})(?!\\d)`));
+      }
+    }
+  });
+
+  it('a gear ratio written "to 1" with a decimal is the right size, not "not simplified"', () => {
+    const p = gearRatio.generate(0); // 25:10 → 5:2
+    const exact = check(p, '2.5:1');
+    expect(exact).toMatchObject({ correct: false, almost: true });
+    expect(exact.tag).toBeUndefined();
+    expect(exact.feedback).toMatch(/whole numbers in lowest terms/);
+    expect(check(gearRatio.generate(8), '2.4:1').almost).toBe(true); // 36:15 → 12:5 = 2.4 exactly
+    const rounded = check(gearRatio.generate(6), '1.67:1'); // 20:12 → 5:3
+    expect(rounded).toMatchObject({ correct: false, almost: true });
+    expect(rounded.feedback).toMatch(/rounded/);
+    const p5 = gearRatio.generate(5); // 39:12 → 13:4 = 3.25
+    expect(check(p5, '3.3:1').correct).toBe(false);
+  });
+
+  it('a doubled or halved answer is not called a calculation slip', () => {
+    const p = ratioTurns.generate(2); // engine, 50 cam turns → 100 crank turns
+    expect(p.answer.value).toBe(100);
+    expect(check(p, '200').tag).not.toBe('arithmetic');
+    expect(check(p, '101').tag).toBe('arithmetic');
+  });
+
+  it('typing the starting amount back is not called "added or took away"', () => {
+    const p = multRpm.generate(0); // 2/5 of 200 RPM
+    const d = check(p, '200');
+    expect(d.tag).toBe('unknown');
+    expect(d.feedback).toMatch(/whole amount you started with/);
+    expect(check(multTeeth.generate(1), '36').feedback).toMatch(/whole amount you started with/);
+  });
+
+  it('reads well: "an 11T cog", and no "A 16/4-tooth gear"', () => {
+    let seen = 0;
+    for (let seed = 10; seed < 2000 && seen < 5; seed++) {
+      for (const tpl of [speedSpeedUp, backInputSpeed]) {
+        const p = tpl.generate(seed, 'bike');
+        const cog = Number(/(\d+)T rear cog/.exec(p.prompt)?.[1]);
+        if (cog === 11 || cog === 18) {
+          expect(p.prompt, p.id).toMatch(new RegExp(`an ${cog}T rear cog`));
+          seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    const d = check(backTeethForRatio.generate(1), '16/4');
+    expect(d.tag).toBe('flipped-ratio');
+    expect(d.feedback.startsWith("That's fewer teeth than the 16T motor gear")).toBe(true);
+  });
+});

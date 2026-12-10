@@ -232,7 +232,8 @@ kbd {
 }
 
 .field input::placeholder {
-  color: var(--ink-4);
+  /* The only visible label on answer fields: keep it readable (AA), still clearly not a value. */
+  color: var(--ink-3);
 }
 
 .field .unit {

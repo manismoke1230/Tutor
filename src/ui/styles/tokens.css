@@ -14,7 +14,7 @@ LAYOUT  one thing at a time, big type, lots of air; reading column 680px, wide 1
   --bg: #000;
   --ink: #fff;
   --ink-2: rgba(255, 255, 255, 0.64); /* secondary text */
-  --ink-3: rgba(255, 255, 255, 0.42); /* labels, captions, plate numbers */
+  --ink-3: rgba(255, 255, 255, 0.48); /* labels, captions, plate numbers (4.9:1 on black, WCAG AA) */
   --ink-4: rgba(255, 255, 255, 0.18); /* hairlines, rings */
   --ink-5: rgba(255, 255, 255, 0.08); /* faint fills, hover */
   --ink-6: rgba(255, 255, 255, 0.04); /* the faintest wash */

@@ -2,7 +2,7 @@
 import type { FigureSpec, ParsedAnswer, TML } from '../../../types';
 import { gcd, simplify } from '../../../engine/answer';
 import {
-  F, attempt, cap, defineTemplate, divisors, inRange, inSet, isAnyPlain, isFrac, isNum, judge, m, n, numberAnswer,
+  F, an, attempt, cap, defineTemplate, divisors, inRange, inSet, isAnyPlain, isFrac, isNum, judge, m, n, numberAnswer,
   pairFits, pickFrom, pickPair, pickSpeeds, profileFor, rule, skinFor, slip, step, stepNum, t,
   type Built, type Ctx, type Rule, type Worked,
 } from './kit';
@@ -57,6 +57,8 @@ function multRules(X: number, a: number, b: number, w: MultWords): Rule[] {
   }
   const added = [X + a, X - a, X + b, X - b, X + a / b, X - a / b].filter((v) => v > 0 && v !== Y);
   rules.push(
+    rule('unknown', isNum(X),
+      `${cap(n(X))} ${w.unit} is the whole amount you started with. The question wants ${frac} of it: split it into ${n(b)} equal parts and take ${n(a)}.`),
     rule('added-instead', isAnyPlain(added),
       `It looks like you added or took away. Finding ${frac} of ${n(X)} means multiplying: split ${n(X)} into ${n(b)} equal parts and take ${n(a)}.`),
     rule('unknown', isFrac(a, b), `That's the fraction itself. Use it on the ${n(X)} ${w.unit}: what is ${frac} of ${n(X)}?`),
@@ -233,7 +235,7 @@ function teethPrompt(p: MultTeethParams, ctx: Ctx): TML {
   const T = n(p.T);
   const amt = turnAmount(p.a, p.b);
   switch (ctx) {
-    case 'lego': return `A ${T}-tooth LEGO Technic gear turns ${amt}. How many of its teeth pass the contact point?`;
+    case 'lego': return `${cap(an(p.T))} ${T}-tooth LEGO Technic gear turns ${amt}. How many of its teeth pass the contact point?`;
     case 'robot': return `The robot's wheel gear has ${T} teeth. It turns ${amt}. How many teeth pass the contact point?`;
     case 'engine': return `An engine's camshaft gear has ${T} teeth. It turns ${amt}. How many teeth pass the contact point?`;
     case 'printer': return `A 3D printer's extruder gear has ${T} teeth. It turns ${amt} while feeding filament. How many teeth pass the contact point?`;

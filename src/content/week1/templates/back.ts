@@ -3,7 +3,7 @@ import type { ParsedAnswer, TML } from '../../../types';
 import { simplify } from '../../../engine/answer';
 import {
   F, amountAnswer, amountTex, an, attempt, cap, defineTemplate, fr, isAnyNum, isAnyPlain, isFrac, isNum, judge, m, n,
-  numberAnswer, pairFigure, pairFits, pickPair, pickSpeeds, profileFor, rule, said, skinFor, slip, speedFits, step,
+  numberAnswer, pairFigure, pairFits, pickPair, pickSpeeds, profileFor, rule, skinFor, slip, speedFits, step,
   stepNum, t, teethOrLinks, times, type Built, type Ctx, type PairSkin, type Rule, type Worked,
 } from './kit';
 
@@ -78,9 +78,9 @@ function teethForRatioBuild(p: TeethForRatioParams, ctx: Ctx): Built {
   const total = b * d;
   const slow = N > d;
   const answer = numberAnswer(N, 'teeth', 'in teeth');
-  const flipped = rule('flipped-ratio', isNum((d * a) / b), (q) => slow
-    ? `A ${said(q)}-tooth gear is smaller than the ${n(d)}T ${s.driver}, so the ${s.drivenPart} would spin faster, not slower. To slow it down, the ${s.driven} needs more teeth than the ${s.driver}. How many teeth pass while the ${s.drivenPart} makes one full turn?`
-    : `A ${said(q)}-tooth gear is bigger than the ${n(d)}T ${s.driver}, so the ${s.drivenPart} would spin slower, not faster. To speed it up, the ${s.driven} needs fewer teeth than the ${s.driver}.`);
+  const flipped = rule('flipped-ratio', isNum((d * a) / b), slow
+    ? `That's fewer teeth than the ${n(d)}T ${s.driver}, so the ${s.drivenPart} would spin faster, not slower. To slow it down, the ${s.driven} needs more teeth than the ${s.driver}. How many teeth pass while the ${s.drivenPart} makes one full turn?`
+    : `That's more teeth than the ${n(d)}T ${s.driver}, so the ${s.drivenPart} would spin slower, not faster. To speed it up, the ${s.driven} needs fewer teeth than the ${s.driver}.`);
   const rules: Rule[] = [flipped];
   if (a > 1) {
     rules.push(rule('numerator-only', isNum(total),
@@ -186,7 +186,7 @@ const inputSpeed = (p: InputSpeedParams): number => (p.Y * p.T) / p.d;
 function inputSpeedPrompt(p: InputSpeedParams, ctx: Ctx): TML {
   const s = skinFor(ctx, p.d, p.T);
   if (s.chain) {
-    return `On a bike, a ${n(p.d)}T chainring drives a ${n(p.T)}T rear cog. To hold your target speed, the rear wheel must turn at ${n(p.Y)} RPM. How fast must you pedal?`;
+    return `On a bike, ${an(p.d)} ${n(p.d)}T chainring drives ${an(p.T)} ${n(p.T)}T rear cog. To hold your target speed, the rear wheel must turn at ${n(p.Y)} RPM. How fast must you pedal?`;
   }
   return `${s.where}, ${an(p.d)} ${n(p.d)}T ${s.driver} drives ${an(p.T)} ${n(p.T)}T ${s.driven}. The ${s.drivenPart} must turn at ${n(p.Y)} RPM. How fast must the ${s.driverPart} spin?`;
 }
