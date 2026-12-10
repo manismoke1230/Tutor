@@ -41,7 +41,8 @@ export function createRng(seed: number): Rng {
   };
 }
 
-/** A fresh random seed for a new problem (the only place Math.random is allowed). */
+/** A fresh random seed for a new problem (the only place Math.random is allowed).
+ *  Always ≥ 10: seeds 0–9 are the hand-picked (curated) problems of every template. */
 export function newSeed(): number {
-  return Math.floor(Math.random() * 2 ** 31);
+  return 10 + Math.floor(Math.random() * (2 ** 31 - 10));
 }

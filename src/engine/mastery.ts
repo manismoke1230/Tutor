@@ -11,14 +11,17 @@ export function defaultSkillState(id: SkillId, status: SkillStatus, now: Timesta
   };
 }
 
-/** Solo = not guided, no hints, and not a lesson walk-through. */
+/** Solo = not guided, no hints, not a lesson walk-through, and not a retry of the same problem. */
 export function isSolo(a: AttemptRecord): boolean {
-  return !a.guided && a.hintRung === 0 && a.mode !== 'lesson';
+  return !a.guided && a.hintRung === 0 && a.mode !== 'lesson' && !a.retry;
 }
 
-/** Apply one FINAL answer to a skill's state (mastery, streaks, reviews, step-back). Pure. */
-export function recordAttempt(state: SkillState, a: AttemptRecord, today: LocalDate): { state: SkillState; events: MasteryEvent[] } {
-  void a; void today;
+/** Apply one answer to a skill's state (mastery, streaks, reviews, step-back). Pure.
+ *  `skill` (optional) lets the engine name the step-back target (its first prereq). */
+export function recordAttempt(
+  state: SkillState, a: AttemptRecord, today: LocalDate, skill?: SkillDef,
+): { state: SkillState; events: MasteryEvent[] } {
+  void a; void today; void skill;
   return { state, events: [] };
 }
 

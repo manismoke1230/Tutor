@@ -1,14 +1,15 @@
 # Torque — Step 1 build spec
 
-Torque is a personal learning site for one person: **Robiel** ("Robi"), a high-school senior in
-Columbus, Ohio, heading to Columbus State, then Ohio State for mechanical engineering. Math is his
-weakest subject. A quick check showed he is solid on slope but shaky on fractions, rearranging
-formulas, unit conversion, the Pythagorean theorem and trig. He has been using AI to answer class
-questions and wants to stop and do the work himself. He is a visual learner who wants the theory
-behind a problem so it transfers. He likes cars, engines and robots. He uses a laptop and an iPhone 16 Pro.
+Torque is a personal learning site for one person: **Robiel** ("Robi"), a student in Columbus,
+Ohio, heading to Columbus State, then Ohio State for mechanical engineering. Math is Robiel's
+weakest subject. A quick check showed slope is solid but fractions, rearranging formulas, unit
+conversion, the Pythagorean theorem and trig are shaky. Robiel has been using AI to answer class
+questions and wants to stop and do the work alone. Robiel is a visual learner who wants the theory
+behind a problem so it transfers, likes cars, engines and robots, and uses a laptop and an iPhone 16 Pro.
+(Pronouns: use "Robiel" or "they"; in the app, speak to Robiel as "you".)
 
-Everything below was agreed with him. When in doubt, choose what makes him *think and do the work
-himself*, and what looks calm, precise and premium.
+Everything below was agreed with Robiel. When in doubt, choose what makes Robiel *think and do the
+work alone*, and what looks calm, precise and premium.
 
 ---
 
@@ -177,3 +178,38 @@ google-chrome --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
 ```
 Also 1440×900 for laptop. Look at every screenshot (Read tool shows PNGs). Ports: Viz 5174,
 Shell 5175, Session 5176, Platform 5177, Lessons 5178.
+
+## 10. Integration conventions (all builders)
+
+- **Views** live in `src/ui/views/<name>.ts` and export
+  `mount(ctx: AppContext, container: HTMLElement, params: Record<string, string>): () => void` (returns unmount).
+  The session is mounted through `mountSession` (src/ui/session/index.ts).
+- **Navigation:** `ctx.navigate(view, params)`. The hash is always the plain view name (`#home`,
+  `#session`, …); params live in memory only. Session params: `{ mode: 'normal' | 'short',
+  lesson?: SkillId, practice?: SkillId }` → `SessionParams { mode, lessonSkill, practiceSkill }`.
+  A cold page load on `#session` goes to `#home` (never start a session by accident).
+- **Overlays:** while the command bar (or any app-level overlay) is open, the shell sets
+  `document.body.dataset.overlay = 'open'` and removes it on close. Every other keyboard handler
+  returns early while it is set.
+- **Keyboard ownership:** shell: `⌘K`/`Ctrl K` anywhere; `Esc` closes the command bar. Session (while
+  mounted): `Enter` check, `H` next hint, `Space` continue, `Esc` closes its own hint/solution panel.
+  Never act on `H`/`Space` while focus is in a text field. When your own overlay closes on `Esc`,
+  call `preventDefault()` on that keydown only (otherwise the platform's read-aloud stops too).
+- **CSS:** every module imports its own stylesheet from its entry file: `src/viz/index.ts` →
+  `figures.css`, `src/ui/session/index.ts` → `session.css`, `src/main.ts` → tokens, base, shell.
+  Class prefixes: `.fig-` (viz), `.ss-` (session), `.boot-` `.home-` `.lib-` `.nb-` `.set-` `.cmd-`
+  `.lab-` `.app-` (shell). Shared primitives (.btn, .field, .label, .readout, .blocks…) are in base.css.
+- **Shared helpers:** `src/ui/dom.ts` (`h`, `s`), `src/ui/math.ts` (`renderTML`, `renderTex`, `tml`,
+  `tmlToPlain`), `src/ui/blocks.ts` (`renderBlocks` for lesson/corner/notebook blocks),
+  `src/ui/motion.ts` (all animation), `src/engine/answer.ts` (`parseAnswer`, `checkAnswer`, `fmt`,
+  `texNum`, `texFrac`, `frac`, `ratioText`, `gcd`, `simplify`), `src/engine/dates.ts`, `src/engine/rng.ts`
+  (`createRng`, `newSeed` — always ≥ 10).
+- **Time:** always `ctx.now()` / `ctx.today()`; LocalDates only via `src/engine/dates.ts`.
+- **Who writes what:** during a session only the session writes attempts, skills and mistakes; the
+  shell writes meta (visit, greeting, briefing date, settings). After any skill change, call
+  `refreshUnlocks(content.skills.map(s => store.getSkill(s.id)), content.skills, now)` and put the changed states.
+- **Assistant lines** come from `assistantLine()` / `buildBriefing()` (engine). Whoever triggers one
+  shows it on screen and calls `ctx.voice.speak(text)` without awaiting it in a way that blocks the UI.
+- **The hero gear** is one persistent instance owned by the shell (an app-level layer), so boot → home
+  is one continuous scene; it pauses on other views.
+- **Unparseable input** (`parseAnswer(...).ok === false`) is never an attempt: show `p.error` inline.

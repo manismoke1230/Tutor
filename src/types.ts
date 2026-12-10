@@ -354,6 +354,9 @@ export interface AttemptRecord {
   mode: AttemptMode;
   /** True when answered with the guided steps visible (learning mode). Guided answers never count as solo. */
   guided: boolean;
+  /** True when an earlier answer to this SAME problem was wrong or almost (a "try again").
+   *  Retries never count as solo, never move missStreak, and never create a mistake entry. */
+  retry?: boolean;
   raw: string;
   correct: boolean;
   almost?: boolean;

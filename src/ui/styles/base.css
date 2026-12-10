@@ -299,3 +299,55 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Lesson content blocks (src/ui/blocks.ts) ─────────────── */
+
+.blocks > * + * {
+  margin-top: var(--space-5);
+}
+
+.block-p {
+  color: var(--ink-2);
+}
+
+.block-p strong {
+  color: var(--ink);
+}
+
+.block-math {
+  color: var(--ink);
+}
+
+.block-note {
+  position: relative;
+  padding-left: var(--space-5);
+  border-left: var(--hairline);
+}
+
+.block-note-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  text-transform: uppercase;
+}
+
+.block-note p {
+  color: var(--ink-2);
+}
+
+.block-list {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+}
+
+.block-list li + li {
+  margin-top: var(--space-2);
+}
+
+.block-figure {
+  margin: var(--space-6) 0;
+}
+
+.block-figure figcaption {
+  margin-top: var(--space-3);
+}
