@@ -676,10 +676,9 @@ describe('content review fixes', () => {
         }
       }
     }
-    // An engine's timing gears are always 2:1, so its twin comes from another setting.
-    const p = simpTeeth.generate(2);
-    expect(p.context).toBe('engine');
-    expect(p.hints.similar.answer).not.toMatch(/\\frac\{1\}\{2\}/);
+    // An engine's timing gears are always 2:1, so those templates leave the engine out entirely.
+    expect(contextsOf(simpTeeth)).not.toContain('engine');
+    expect(contextsOf(gearRatio)).not.toContain('engine');
   });
 
   it('"write it in lowest terms" wants a fraction, not a decimal', () => {

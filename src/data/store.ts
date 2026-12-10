@@ -113,6 +113,7 @@ export function openStore(opts: StoreOptions, deps: StoreDeps): StoreHandle {
         save();
         notify();
       },
+      onPersist: save,
       onStateChange: notify,
       adoptOwner: (uid) => {
         const previous = model.owner !== undefined && model.owner !== uid ? model.serialize() : null;
@@ -204,7 +205,7 @@ export function openStore(opts: StoreOptions, deps: StoreDeps): StoreHandle {
       if (model.mergeLocalCopy(other)) {
         save();
         notify();
-      }
+      } else if (model.takeBasesTouched()) save();
     } catch {
       /* unreadable copy: ignore */
     }

@@ -269,8 +269,28 @@ export function draw(root: Element | Element[] | null, opts: { duration?: number
     }
     if (!len || !Number.isFinite(len)) return null;
     const style = (shape as SVGElement).style;
-    style.strokeDasharray = `${len}`;
-    const a = run(shape, [{ strokeDashoffset: len }, { strokeDashoffset: 0 }], {
+    // A non-scaling stroke is dashed in screen pixels, not in the path's own units, so the dash
+    // would be the wrong length. Draw it as a normal stroke of the same on-screen width, then
+    // hand it back (the same trick as DrawIn in viz/runtime.ts).
+    let nonScaling = false;
+    try {
+      const cs = getComputedStyle(shape);
+      if (cs.getPropertyValue('vector-effect').trim() === 'non-scaling-stroke') {
+        const m = geo.getScreenCTM();
+        const px = m ? Math.hypot(m.a, m.b) : 0;
+        const w = parseFloat(cs.strokeWidth) || 1;
+        if (px > 0 && Number.isFinite(px)) {
+          nonScaling = true;
+          style.setProperty('vector-effect', 'none');
+          style.setProperty('stroke-width', String(w / px));
+        }
+      }
+    } catch {
+      /* draw as is */
+    }
+    const L = len + 1;
+    style.strokeDasharray = `${L} ${L}`;
+    const a = run(shape, [{ strokeDashoffset: L }, { strokeDashoffset: 0 }], {
       duration,
       delay: delay + i * stagger,
       easing: EASE_IN_OUT,
@@ -278,6 +298,10 @@ export function draw(root: Element | Element[] | null, opts: { duration?: number
     });
     const clean = () => {
       style.strokeDasharray = '';
+      if (nonScaling) {
+        style.removeProperty('vector-effect');
+        style.removeProperty('stroke-width');
+      }
     };
     if (a) a.finished.then(clean, clean);
     else clean();

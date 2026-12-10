@@ -118,6 +118,12 @@ export async function startApp(root: HTMLElement, opts: StartOptions = {}): Prom
   /* ── Visit bookkeeping and the unlock pass ──────────────────────────── */
 
   derive.safe(() => store.setMeta(registerVisit(store.getMeta(), clock())), undefined);
+  // A tab left open past midnight counts the new day when it comes back into view.
+  const onVisible = () => {
+    if (destroyed || document.visibilityState !== 'visible') return;
+    if (store.getMeta().lastVisit !== toLocalDate(clock())) derive.safe(() => store.setMeta(registerVisit(store.getMeta(), clock())), undefined);
+  };
+  document.addEventListener('visibilitychange', onVisible);
 
   let unlocking = false;
   const runUnlocks = () => {
@@ -373,6 +379,7 @@ export async function startApp(root: HTMLElement, opts: StartOptions = {}): Prom
     destroy() {
       destroyed = true;
       window.removeEventListener('hashchange', onHash);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('keydown', onGlobalKey, true);
       derive.safe(offStore, undefined);
       bar.destroy();

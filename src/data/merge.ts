@@ -4,14 +4,19 @@
  *                   field set through setMeta carries its own time, so two
  *                   devices editing different fields (or a stale device
  *                   registering a visit) never undo each other's changes.
- *   skill, mistake  whole record: newer updatedAt wins (ties: remote).
+ *   skill, mistake  three-way, against the base (the newest version this
+ *                   device knows was on the server; see Model.mergeRemote):
+ *                   nothing newer than the base → local stands; local
+ *                   unchanged since the base → remote is adopted; changed on
+ *                   both sides (or no base) → progress-preserving merge
+ *                   (mergeSkillStates / mergeMistakeStates), restamped.
  *   day             union: attempts deduped by at + templateId + seed + raw,
  *                   sessions by startedAt (the later endedAt wins), re-capped,
  *                   updatedAt = max.
  *
  * Every function here is deterministic, so two devices merging the same
  * inputs in any order produce byte-identical results (no write ping-pong). */
-import type { AttemptRecord, DayLog, Meta, SessionRecord, Timestamp } from '../types';
+import type { AttemptRecord, DayLog, LocalDate, Meta, MistakeState, SessionRecord, SkillState, Timestamp } from '../types';
 import { DAY_ATTEMPT_CAP } from '../types';
 
 /** Sessions kept per day (a runaway caller must not grow a document without bound). */
@@ -92,9 +97,10 @@ export function stampAfter(candidate: unknown, prev: unknown, nowMs: number): Ti
   return new Date(base).toISOString();
 }
 
-/* ── whole-record LWW (skills, mistakes) ─────────────────────────────────── */
+/* ── whole-record LWW ─────────────────────────────────────────────────────── */
 
-/** True when the remote version should replace the local one: remote newer, or a tie. */
+/** True when the remote version should replace the local one: remote newer, or a tie.
+ *  (Skills and mistakes from the db merge three-way instead; see Model.mergeRemote.) */
 export function remoteWins(localUpdatedAt: unknown, remoteUpdatedAt: unknown): boolean {
   return !isLater(localUpdatedAt, remoteUpdatedAt);
 }
@@ -102,6 +108,66 @@ export function remoteWins(localUpdatedAt: unknown, remoteUpdatedAt: unknown): b
 /** Same content apart from updatedAt. */
 export function sameRecord(a: object, b: object): boolean {
   return stableStringify({ ...a, updatedAt: null }) === stableStringify({ ...b, updatedAt: null });
+}
+
+/* ── skills, mistakes: progress-preserving merge of two concurrent versions ─ */
+
+const STATUS_RANK: Readonly<Record<string, number>> = { locked: 0, ready: 1, learning: 2, confirming: 3, solid: 4 };
+
+/** The version that is further along by `keys` (in order); ties: the newer, then the
+ *  greater canonical JSON. Total and symmetric, so merges are commutative. */
+function furtherAlong<T extends { updatedAt: Timestamp }>(a: T, b: T, keys: ReadonlyArray<(r: T) => number>): T {
+  for (const key of keys) {
+    const d = key(a) - key(b);
+    if (d !== 0) return d > 0 ? a : b;
+  }
+  if (tsMs(a.updatedAt) !== tsMs(b.updatedAt)) return tsMs(a.updatedAt) > tsMs(b.updatedAt) ? a : b;
+  return stableStringify(a) >= stableStringify(b) ? a : b;
+}
+
+const laterDate = (a: LocalDate | undefined, b: LocalDate | undefined): LocalDate | undefined =>
+  a === undefined ? b : b === undefined ? a : a >= b ? a : b;
+const earlierDate = (a: LocalDate, b: LocalDate): LocalDate => (a <= b ? a : b);
+
+/**
+ * Two versions of one skill changed independently: keep the one further along
+ * (status locked < ready < learning < confirming < solid, then reviewStage, then
+ * soloCorrect) with the larger of each monotone counter, lessonDone from either
+ * and the latest lastPracticed. updatedAt = the later of the two (callers restamp).
+ */
+export function mergeSkillStates(a: SkillState, b: SkillState): SkillState {
+  const ahead = furtherAlong(a, b, [(s) => STATUS_RANK[s.status] ?? 0, (s) => s.reviewStage, (s) => s.soloCorrect]);
+  const out: SkillState = {
+    ...clone(ahead),
+    lessonDone: a.lessonDone || b.lessonDone,
+    attempts: Math.max(a.attempts, b.attempts),
+    soloCorrect: Math.max(a.soloCorrect, b.soloCorrect),
+    hintedCorrect: Math.max(a.hintedCorrect, b.hintedCorrect),
+    sawSolution: Math.max(a.sawSolution, b.sawSolution),
+    updatedAt: maxTs(a.updatedAt, b.updatedAt),
+  };
+  const lastPracticed = laterDate(a.lastPracticed, b.lastPracticed);
+  if (lastPracticed === undefined) delete out.lastPracticed;
+  else out.lastPracticed = lastPracticed;
+  return out;
+}
+
+/**
+ * Two versions of one mistake pattern changed independently: keep the one
+ * further along (beaten over active, then beatStreak) with the larger count,
+ * the earliest firstSeen, the latest lastSeen and the union of beatDays.
+ * updatedAt = the later of the two (callers restamp).
+ */
+export function mergeMistakeStates(a: MistakeState, b: MistakeState): MistakeState {
+  const ahead = furtherAlong(a, b, [(m) => (m.status === 'beaten' ? 1 : 0), (m) => m.beatStreak]);
+  return {
+    ...clone(ahead),
+    count: Math.max(a.count, b.count),
+    firstSeen: earlierDate(a.firstSeen, b.firstSeen),
+    lastSeen: laterDate(a.lastSeen, b.lastSeen) ?? ahead.lastSeen,
+    beatDays: [...new Set([...a.beatDays, ...b.beatDays])].sort(),
+    updatedAt: maxTs(a.updatedAt, b.updatedAt),
+  };
 }
 
 /* ── meta: per-field LWW ─────────────────────────────────────────────────── */

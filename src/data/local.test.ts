@@ -154,6 +154,18 @@ describe('local cache', () => {
     expect(store.recentDays(100).map((d) => d.date)).toEqual(['2026-11-01']);
   });
 
+  it('loads a cache written before sync bases existed (nothing dropped, no backup kept)', () => {
+    const skill = { ...defaultSkillState('w1.simplify', 'confirming', T0.toISOString()), soloStreak: 3, streakContexts: ['car', 'robot'] };
+    localStorage.setItem(storageKey('old'), JSON.stringify({
+      v: 1, meta: { version: 1, firstVisit: '2026-12-01', visitsToday: 1, settings: { voice: true, voiceName: 'glassy', motion: 'system' }, knownSkills: [], updatedAt: T0.toISOString() },
+      metaTimes: {}, skills: { 'w1.simplify': skill }, mistakes: {}, days: {}, owner: 'u_robi',
+    }));
+    const { store } = openLocal('old');
+    expect(store.getSkill('w1.simplify')).toEqual(skill);
+    expect(store.getMeta().visitsToday).toBe(1);
+    expect(localStorage.getItem(`${storageKey('old')}:corrupt`)).toBeNull();
+  });
+
   it('merges a save made by another tab (storage event)', async () => {
     const a = openLocal('tabs');
     const b = openLocal('tabs');

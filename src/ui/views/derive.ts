@@ -107,8 +107,16 @@ export function briefing(ctx: AppContext, plan: TodayPlan, r: Readouts): Briefin
 export function captionLines(lines: string[], why: string): string[] {
   const sentences = (why.match(/[^.!?]+[.!?]+/g) ?? [why]).map((x) => x.trim()).filter((x) => x.length >= 16);
   if (!sentences.length) return lines;
+  const strip = (line: string) => sentences.reduce((acc, sentence) => acc.split(sentence).join(' '), line).replace(/\s+/g, ' ').trim();
   const out = lines
-    .map((line) => sentences.reduce((acc, sentence) => acc.split(sentence).join(' '), line).replace(/\s+/g, ' ').trim())
+    .map((line) => {
+      const plain = strip(line);
+      if (plain !== line.trim()) return plain;
+      // The spoken line often adds the name ("It's late, Robiel, so…"): compare without it too.
+      const unnamed = line.replace(/,\s*Robiel(?=[,.!?])/g, '');
+      const stripped = strip(unnamed);
+      return stripped !== unnamed.trim() ? stripped : line;
+    })
     .filter((line) => line.length > 0);
   return out.length ? out : lines;
 }

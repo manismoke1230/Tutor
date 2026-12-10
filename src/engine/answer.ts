@@ -16,7 +16,7 @@ const VULGAR: Record<string, string> = {
 
 // Trailing unit words people naturally type after a number: "80 rpm", "48 teeth", "48t".
 const TRAILING_UNITS =
-  /\s*(?:rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
+  /\s*(?:ratio|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
 
 const NUM = String.raw`-?(?:\d+(?:\.\d*)?|\.\d+)`;
 const RE_NUMBER = new RegExp(`^${NUM}$`);
@@ -182,7 +182,11 @@ export function checkAnswer(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
   if (spec.kind === 'fraction') {
     if (same) {
       if (p.form === 'ratio') {
-        return { correct: false, almost: true, feedback: 'Right amount. Write it as a fraction with a slash, like 1/3.' };
+        return { correct: false, almost: true, feedback: `Right amount. Write it as a fraction with a slash, ${example(spec, 'like 1/3')}.` };
+      }
+      // "Lowest terms" is the skill being practised: an exact decimal skips it.
+      if (spec.requireSimplest && p.form === 'decimal') {
+        return { correct: false, almost: true, feedback: 'Right amount. Now write it as a fraction in lowest terms, with a slash.' };
       }
       const pair = asPair(p);
       if (spec.requireSimplest && pair && !isLowestTerms(pair[0], pair[1])) {
@@ -197,7 +201,7 @@ export function checkAnswer(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
     }
     // A rounded decimal of a fraction, like 0.33 for 1/3.
     if ((p.form === 'decimal' || p.form === 'integer') && Math.abs(p.value - spec.value) <= 0.006 * Math.max(1, Math.abs(spec.value))) {
-      return { correct: false, almost: true, feedback: 'Close. That decimal is rounded. Type it as a fraction so it is exact, like 1/3.' };
+      return { correct: false, almost: true, feedback: `Close. That decimal is rounded. Type it as a fraction so it is exact, ${example(spec, 'like 1/3')}.` };
     }
     return wrong();
   }
@@ -205,7 +209,7 @@ export function checkAnswer(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
   // ratio
   if (same) {
     if (p.form !== 'ratio') {
-      return { correct: false, almost: true, feedback: 'Right size. Write it as a ratio with a colon, like 3:1.' };
+      return { correct: false, almost: true, feedback: `Right size. Write it as a ratio with a colon, ${example(spec, 'like 3:1')}.` };
     }
     if (spec.requireSimplest && p.a !== undefined && p.b !== undefined && (!isInt(p.a) || !isInt(p.b) || !isLowestTerms(p.a, p.b))) {
       return {
@@ -227,6 +231,12 @@ export function checkAnswer(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
     }
   }
   return wrong();
+}
+
+/** The problem's own input example ("like 2/5"), so a nudge never shows a fixed example that could be the answer. */
+function example(spec: AnswerSpec, fallback: string): string {
+  const ph = spec.placeholder?.replace(/\s+or a decimal$/, '').trim();
+  return ph && /^like\s/.test(ph) ? ph : fallback;
 }
 
 function wrong(): Diagnosis {

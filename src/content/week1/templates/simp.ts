@@ -262,7 +262,8 @@ function simpTeethBuild(p: SimpTeethParams, ctx: Ctx): Built {
   };
 }
 
-const SIMP_TEETH_CONTEXTS: Ctx[] = ['lego', 'robot', 'engine', 'printer', 'car', 'arm', 'drill'];
+// No 'engine': a crank always drives its cam 2:1, so every engine version has the same answer.
+const SIMP_TEETH_CONTEXTS: Ctx[] = ['lego', 'robot', 'printer', 'car', 'arm', 'drill'];
 
 export const simpTeeth = defineTemplate<SimpTeethParams>({
   id: 'w1.simp.teeth',
@@ -272,14 +273,14 @@ export const simpTeeth = defineTemplate<SimpTeethParams>({
   curated: [
     { context: 'lego', params: { d: 8, T: 24 } },
     { context: 'robot', params: { d: 12, T: 30 } },
-    { context: 'engine', params: { d: 20, T: 40 } },
+    { context: 'printer', params: { d: 16, T: 40 } },
     { context: 'printer', params: { d: 10, T: 40 } },
     { context: 'car', params: { d: 12, T: 42 } },
     { context: 'arm', params: { d: 16, T: 72 } },
     { context: 'lego', params: { d: 24, T: 40 } },
     { context: 'drill', params: { d: 15, T: 50 } },
     { context: 'robot', params: { d: 18, T: 48 } },
-    { context: 'engine', params: { d: 19, T: 38 } },
+    { context: 'car', params: { d: 14, T: 35 } },
   ],
   random(rng, ctx) {
     const pr = SLOW_PROFILES[ctx] ?? SLOW_PROFILES.robot;

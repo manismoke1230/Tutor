@@ -15,6 +15,10 @@
  *   • writes happen only for real differences (never to refresh unchanged
  *     data), and day documents outside the listener window are never written
  *     blind;
+ *   • skill/mistake documents merge three-way (Model.mergeRemote): the model's
+ *     base for a document is raised when the server confirms our write, or when
+ *     its echo arrives (whichever comes first), so an echo never undoes a newer
+ *     local change;
  *   • loading is time-limited (10 s → 'offline'); a live listener is never
  *     replaced; a dead one (error callback) is resubscribed with backoff;
  *   • error codes: invalid_argument/transform_error → don't retry;
@@ -44,6 +48,8 @@ export interface SyncDeps {
   random(): number;
   /** Local data changed because remote data was merged in: persist and notify. */
   onMerged(): void;
+  /** Only sync bookkeeping kept in the local cache (merge bases) changed: persist, no need to notify. */
+  onPersist(): void;
   /** The sync state may have changed. */
   onStateChange(): void;
   /** Bind local data to this viewer. True when local data was replaced (another account's cache). */
@@ -124,6 +130,9 @@ export class SyncEngine {
   private readonly remote = new Map<string, RemoteEntry>();
   /** What this page last wrote, per document id (null = deleted). */
   private readonly written = new Map<string, Written>();
+  /** Sets in flight, per document id: their canonical JSON, and whether another version was
+   *  delivered meanwhile (then the order on the server is unknown: the echo decides). */
+  private readonly sending = new Map<string, { json: string; raced: boolean }>();
   private readonly dirty = new Set<string>();
   private readonly deletes = new Set<string>();
   private readonly inflight = new Set<string>();
@@ -430,6 +439,8 @@ export class SyncEngine {
       }
       const foreign = typeof data.v === 'number' && data.v > 1;
       this.remote.set(id, { json, body: foreign ? null : decodeBody(id, data, today), foreign, seq });
+      const out = this.sending.get(id);
+      if (out && out.json !== json) out.raced = true;
       changed.add(id);
     }
     if (!fromCache) {
@@ -501,6 +512,8 @@ export class SyncEngine {
         if (body.kind === 'day') body = { ...body, data: dayAfter(body.data, resetAt) };
       }
       try {
+        // The echo of our own write (it may arrive before the write's promise resolves).
+        if ((body.kind === 'skill' || body.kind === 'mistake') && this.isOwnWrite(id, e.json)) model.confirmBase(id, body.updatedAt);
         if (model.mergeRemote(body)) merged = true;
       } catch (err) {
         console.warn('[torque] sync: could not merge a remote record', errorText(err));
@@ -513,14 +526,28 @@ export class SyncEngine {
     for (const id of pushIds) this.evaluatePush(id);
     if (this.deletes.size > 0 && this.dirty.has(META_DOC)) this.metaFirst = true;
 
+    const basesTouched = model.takeBasesTouched();
     if (merged) {
       try {
         this.deps.onMerged();
       } catch (err) {
         console.warn('[torque] sync: change handler failed', errorText(err));
       }
-    }
+    } else if (basesTouched) this.persist();
     if (this.dirty.size > 0 || this.deletes.size > 0) this.scheduleFlush();
+  }
+
+  /** The JSON of a set this page has in flight or completed last, for this document. */
+  private isOwnWrite(id: string, json: string | null): boolean {
+    return json !== null && (this.sending.get(id)?.json === json || this.written.get(id)?.json === json);
+  }
+
+  private persist(): void {
+    try {
+      this.deps.onPersist();
+    } catch (err) {
+      console.warn('[torque] sync: could not persist sync bookkeeping', errorText(err));
+    }
   }
 
   /** Mark a document dirty when the local version must be written over the remote one. */
@@ -648,13 +675,22 @@ export class SyncEngine {
         this.deletingNow.add(id);
       }
       let result: WriteResult;
+      const out = op.body && op.json !== null ? { json: op.json, raced: false } : null;
+      if (out) this.sending.set(id, out);
       try {
         result = await this.write(id, op.body);
       } finally {
         this.deletingNow.delete(id);
+        if (out && this.sending.get(id) === out) this.sending.delete(id);
       }
       if (result === 'ok') {
         this.written.set(id, { json: op.json, seq: ++this.seq });
+        if (op.body && (op.body.kind === 'skill' || op.body.kind === 'mistake') && out) {
+          // The server holds our version now, unless another version came in meanwhile
+          // (then its order is unknown: the echo of ours, if it comes, confirms it).
+          if (!out.raced || this.remote.get(id)?.json === op.json) this.deps.model.confirmBase(id, op.body.updatedAt);
+          if (this.deps.model.takeBasesTouched()) this.persist();
+        }
         this.onWriteOk();
         continue;
       }

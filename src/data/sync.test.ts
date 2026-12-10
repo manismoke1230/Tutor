@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttemptRecord, DayLog, Meta, MistakeState, SkillState, Store } from '../types';
-import { defaultSkillState } from '../engine/mastery';
+import { defaultSkillState, recordAttempt, recordHintOpened, recordMistake, recordMistakeReview } from '../engine/mastery';
 import { MemoryStorage, storageKey } from './local';
 import { openStore, type RemoteProvider, type StoreHandle } from './store';
 import { LOAD_TIMEOUT_MS } from './sync';
@@ -339,6 +339,164 @@ describe('merging', () => {
     expect(d.store.getSkill('w1.simplify').status).toBe('locked');
     expect(backend.ids(COL)).toEqual([]);
     expect(storage.getItem(`${storageKey('main')}:previous-account`)).toContain('w1.simplify');
+  });
+});
+
+describe('three-way merge of skills and mistakes', () => {
+  const ID = 'w1.simplify';
+  const SKILL_PATH = `${COL}/skill-${ID}`;
+  const TODAY = '2026-12-10';
+  const remoteSkill = (b: FakeBackend) => b.read(SKILL_PATH)?.data as unknown as SkillState;
+  /** Two solo-correct answers in two contexts: one more (in a third) reaches confirming. */
+  const twoSolo = (over: Partial<SkillState> = {}) =>
+    skill(ID, { lessonDone: true, attempts: 4, soloCorrect: 2, soloStreak: 2, streakContexts: ['robot', 'car'], lastPracticed: TODAY, ...over });
+
+  it.each([['its sync bases'], ['an old cache without bases']])(
+    'a phone with a stale cache (%s) answering before its first live snapshot keeps the laptop\'s confirming',
+    async (which) => {
+      const backend = new FakeBackend();
+      const phoneStorage = new MemoryStorage();
+      vi.setSystemTime(new Date(T0.getTime() - 2 * H));
+      const laptop = device(backend, { name: 'laptop' });
+      const phone = device(backend, { name: 'phone', storage: phoneStorage });
+      await settle();
+      laptop.store.putSkill(twoSolo({ updatedAt: iso(-2 * H) }));
+      await settle();
+      expect(phone.store.getSkill(ID).attempts).toBe(4);
+      phone.handle.dispose(); // the phone is put away with this cache
+      const cached = JSON.parse(phoneStorage.getItem(storageKey('main')) as string) as Record<string, unknown>;
+      expect(cached.bases).toEqual({ [`skill-${ID}`]: iso(-2 * H) });
+      if (which !== 'its sync bases') {
+        delete cached.bases; // as written by the previous app version
+        phoneStorage.setItem(storageKey('main'), JSON.stringify(cached));
+      }
+
+      // The laptop reaches confirming (a third solo answer, new context) and syncs.
+      vi.setSystemTime(new Date(T0.getTime() - H));
+      laptop.store.putSkill(recordAttempt(laptop.store.getSkill(ID), attempt(iso(-H), { context: 'bike' }), TODAY).state);
+      await settle();
+      expect(remoteSkill(backend).status).toBe('confirming');
+
+      // The phone opens with its stale cache; the database takes a minute to answer,
+      // and Robiel answers a question (with a hint) in the meantime.
+      vi.setSystemTime(T0);
+      const phone2 = device(backend, { name: 'phone2', storage: phoneStorage, hold: true });
+      expect(phone2.store.getSkill(ID).status).toBe('learning');
+      phone2.store.putSkill(recordAttempt(phone2.store.getSkill(ID), attempt(iso(0), { hintRung: 2 }), TODAY).state);
+      expect(phone2.store.getSkill(ID).updatedAt).toBe(iso(0)); // newer than the laptop's confirming
+      await settle(60_000);
+      expect(phone2.client.setCalls()).toBe(0); // nothing is written before the first live snapshot
+      phone2.client.release();
+      await settle();
+
+      const merged = phone2.store.getSkill(ID);
+      expect(merged).toMatchObject({
+        status: 'confirming', confirmAfter: '2026-12-11', soloStreak: 3, lessonDone: true, lastPracticed: TODAY,
+        attempts: 5, soloCorrect: 3, hintedCorrect: 1, // the larger count of each, from either device
+      });
+      expect(Date.parse(merged.updatedAt)).toBeGreaterThan(Date.parse(iso(0))); // stamped after both, so it is pushed
+      expect(remoteSkill(backend)).toEqual(merged);
+      expect(laptop.store.getSkill(ID)).toEqual(merged);
+      expect(backend.overlappingWrites()).toEqual([]);
+      const writes = backend.writes.length;
+      await settle(5 * 60_000);
+      expect(backend.writes.length).toBe(writes); // settled: no write ping-pong
+    },
+  );
+
+  it('merges mistake patterns the same way: beaten stays beaten, counts and days combine', async () => {
+    const backend = new FakeBackend();
+    const phoneStorage = new MemoryStorage();
+    const PATH = `${COL}/mistake-flipped-ratio`;
+    const laptop = device(backend, { name: 'laptop' });
+    const phone = device(backend, { name: 'phone', storage: phoneStorage });
+    await settle();
+    let m = mistake({ count: 2, firstSeen: '2026-12-01', lastSeen: '2026-12-07', updatedAt: iso(-3 * H) });
+    m = recordMistakeReview(m, true, '2026-12-08', iso(-3 * H)).state;
+    laptop.store.putMistake(m);
+    await settle();
+    expect(phone.store.getMistakes()[0].beatStreak).toBe(1);
+    phone.handle.dispose();
+
+    // The laptop beats the pattern over two more days of reviews.
+    m = recordMistakeReview(m, true, '2026-12-09', iso(-2 * H)).state;
+    m = recordMistakeReview(m, true, TODAY, iso(-H)).state;
+    expect(m.status).toBe('beaten');
+    laptop.store.putMistake(m);
+    await settle();
+
+    // The stale phone makes the mistake again before its first live snapshot.
+    const phone2 = device(backend, { name: 'phone2', storage: phoneStorage, hold: true });
+    const again = recordMistake(phone2.store.getMistakes()[0], attempt(iso(0), { correct: false, tag: 'flipped-ratio' }), TODAY, iso(0));
+    phone2.store.putMistake(again as MistakeState);
+    phone2.client.release();
+    await settle();
+
+    const merged = phone2.store.getMistakes()[0];
+    expect(merged).toMatchObject({ status: 'beaten', beatStreak: 3, count: 3, firstSeen: '2026-12-01', lastSeen: TODAY, beatDays: ['2026-12-08', '2026-12-09', TODAY] });
+    expect(backend.read(PATH)?.data).toEqual(merged);
+    expect(laptop.store.getMistakes()).toEqual([merged]);
+  });
+
+  it('the echo of its own write never reverts a newer local change (confirming → learning after a hint sticks)', async () => {
+    const backend = new FakeBackend();
+    // Echoes arrive before the write's promise resolves: the order that would tempt a merge.
+    const d = device(backend, { setup: (c) => (c.confirmDelayMs = 200) });
+    const other = device(backend, { name: 'phone' });
+    await settle();
+    d.store.putSkill(twoSolo());
+    await settle();
+    d.store.putSkill(recordAttempt(d.store.getSkill(ID), attempt(iso(10_000), { context: 'bike' }), TODAY).state);
+    expect(d.store.getSkill(ID).status).toBe('confirming');
+    await vi.advanceTimersByTimeAsync(310); // the confirming write is in flight
+    expect(d.client.setCalls(SKILL_PATH)).toBe(2);
+    d.store.putSkill(recordHintOpened(d.store.getSkill(ID), new Date().toISOString())); // a hint: back to learning
+    expect(d.store.getSkill(ID).status).toBe('learning');
+    await vi.advanceTimersByTimeAsync(20); // the confirming version is committed and its echo delivered
+    expect(remoteSkill(backend).status).toBe('confirming');
+    expect(d.store.getSkill(ID).status).toBe('learning');
+    await settle();
+    expect(d.store.getSkill(ID)).toMatchObject({ status: 'learning', soloStreak: 0 });
+    expect(remoteSkill(backend)).toEqual(d.store.getSkill(ID));
+    expect(other.store.getSkill(ID)).toEqual(d.store.getSkill(ID));
+    expect(backend.overlappingWrites()).toEqual([]);
+  });
+
+  it('keeps its bases across reloads: a step back made after the last confirmed write is pushed, not merged away', async () => {
+    const backend = new FakeBackend();
+    const storage = new MemoryStorage();
+    const d = device(backend, { storage });
+    await settle();
+    d.store.putSkill(recordAttempt(twoSolo(), attempt(iso(1_000), { context: 'bike' }), TODAY).state);
+    await settle();
+    expect(remoteSkill(backend).status).toBe('confirming');
+    d.client.goOffline();
+    d.store.putSkill(recordHintOpened(d.store.getSkill(ID), new Date().toISOString()));
+    await settle(3_000);
+    d.handle.dispose(); // closed before the step back reached the server
+    expect(remoteSkill(backend).status).toBe('confirming');
+
+    const again = device(backend, { name: 'again', storage });
+    await settle();
+    expect(again.store.getSkill(ID).status).toBe('learning');
+    expect(remoteSkill(backend)).toEqual(again.store.getSkill(ID));
+  });
+
+  it('adopts a plain remote update when nothing changed here, even a step back', async () => {
+    const backend = new FakeBackend();
+    const laptop = device(backend, { name: 'laptop' });
+    const phone = device(backend, { name: 'phone' });
+    await settle();
+    laptop.store.putSkill(recordAttempt(twoSolo(), attempt(iso(1_000), { context: 'bike' }), TODAY).state);
+    await settle();
+    expect(phone.store.getSkill(ID).status).toBe('confirming');
+    const phoneSets = phone.client.setCalls(SKILL_PATH);
+    laptop.store.putSkill(recordAttempt(laptop.store.getSkill(ID), attempt(iso(60_000), { correct: false, raw: '9/4' }), TODAY).state);
+    await settle();
+    expect(laptop.store.getSkill(ID).status).toBe('learning');
+    expect(phone.store.getSkill(ID)).toEqual(laptop.store.getSkill(ID));
+    expect(remoteSkill(backend)).toEqual(laptop.store.getSkill(ID));
+    expect(phone.client.setCalls(SKILL_PATH)).toBe(phoneSets); // adopted as is, nothing pushed back
   });
 });
 

@@ -131,7 +131,8 @@ function gearRatioBuild(p: GearRatioParams, ctx: Ctx): Built {
   };
 }
 
-const RATIO_CONTEXTS: Ctx[] = ['robot', 'lego', 'engine', 'printer', 'arm', 'car', 'drill'];
+// No 'engine': a crank always drives its cam 2:1, so every engine version has the same answer.
+const RATIO_CONTEXTS: Ctx[] = ['robot', 'lego', 'printer', 'arm', 'car', 'drill'];
 
 export const gearRatio = defineTemplate<GearRatioParams>({
   id: 'w1.ratio.gear-ratio',
@@ -141,7 +142,7 @@ export const gearRatio = defineTemplate<GearRatioParams>({
   curated: [
     { context: 'robot', params: { d: 10, T: 25 } },
     { context: 'lego', params: { d: 8, T: 24 } },
-    { context: 'engine', params: { d: 20, T: 40 } },
+    { context: 'printer', params: { d: 16, T: 40 } },
     { context: 'printer', params: { d: 11, T: 44 } },
     { context: 'arm', params: { d: 12, T: 60 } },
     { context: 'car', params: { d: 12, T: 39 } },

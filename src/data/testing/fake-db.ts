@@ -209,6 +209,8 @@ export interface FakeClientOptions {
   cacheFirst?: boolean;
   /** Own writes appear at once with hasPendingWrites:true before confirmation. Default true. */
   echoPending?: boolean;
+  /** Extra delay between a write committing (listeners see it) and its promise resolving. Default 0. */
+  confirmDelayMs?: number;
 }
 
 interface Failure {
@@ -233,6 +235,7 @@ export class FakeDbClient implements DbApi {
   latencyMs: number;
   cacheFirst: boolean;
   echoPending: boolean;
+  confirmDelayMs: number;
   /** What cached (fromCache) snapshots show; empty by default. */
   cache = new Map<string, Data>();
   /** Every verb call made by this client, in order. */
@@ -255,6 +258,7 @@ export class FakeDbClient implements DbApi {
     this.latencyMs = opts.latencyMs ?? 20;
     this.cacheFirst = opts.cacheFirst ?? true;
     this.echoPending = opts.echoPending ?? true;
+    this.confirmDelayMs = opts.confirmDelayMs ?? 0;
   }
 
   /* ── test controls ── */
@@ -527,7 +531,8 @@ export class FakeDbClient implements DbApi {
         if (op === 'set') this.backend.commit(path, copy(data), this, 'set');
         else if (op === 'update') this.backend.commit(path, mergeDeep(this.backend.read(path) ?? {}, copy(data)), this, 'update');
         else if (op === 'delete') this.backend.commit(path, null, this, 'delete');
-        resolve();
+        if (writing && this.confirmDelayMs > 0) setTimeout(resolve, this.confirmDelayMs);
+        else resolve();
       }, this.latencyMs);
     });
   }

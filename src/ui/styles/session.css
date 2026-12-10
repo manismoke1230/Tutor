@@ -1587,11 +1587,25 @@ html:has(.ss-lesson > .ss-foot:not([hidden])) {
   color: var(--ink-3);
 }
 
+/* Short laptop windows (Claude's header above the page): smaller problem figures, so the
+ * question, the picture and the answer field fit on one screen. */
+@media (min-width: 641px) and (max-height: 820px) {
+  .ss-pfig-art .fig {
+    --fig-maxh: 210px;
+  }
+}
+
 /* ── Phones and small windows ─────────────────────────────────── */
 
 @media (max-width: 640px) {
   .ss {
     --ss-pad-x: 20px;
+  }
+
+  /* The plate title fits on one line on a phone. */
+  .ss-frame-label {
+    letter-spacing: 0;
+    font-size: 12px;
   }
 
   .ss-screen {

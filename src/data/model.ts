@@ -9,8 +9,8 @@ import { WEEK1_SKILLS } from '../types';
 import { addDays, toLocalDate } from '../engine/dates';
 import { defaultSkillState } from '../engine/mastery';
 import {
-  changedMetaFields, clone, dayAfter, type FieldTimes, flattenMeta, isLater, maxTs, mergeDays, mergeMeta, normalizeDay,
-  remoteWins, sameDayContent, sameRecord, stableStringify, stampAfter, tsMs, unflattenMeta, utf8Bytes,
+  changedMetaFields, clone, dayAfter, type FieldTimes, flattenMeta, isLater, maxTs, mergeDays, mergeMeta, mergeMistakeStates,
+  mergeSkillStates, normalizeDay, sameDayContent, sameRecord, stableStringify, stampAfter, tsMs, unflattenMeta, utf8Bytes,
 } from './merge';
 
 /** Days of logs kept in the local cache. */
@@ -193,6 +193,17 @@ export function sanitizeDay(x: unknown, expectedDate?: LocalDate): DayLog | null
   });
 }
 
+/** Sync bases: skill/mistake document id → updatedAt of the newest version known to be on the server. */
+export function sanitizeBases(x: unknown): Record<string, Timestamp> {
+  const out: Record<string, Timestamp> = {};
+  if (!isObject(x)) return out;
+  for (const [k, v] of Object.entries(x)) {
+    const kind = parseDocId(k)?.kind;
+    if ((kind === 'skill' || kind === 'mistake') && isTimestamp(v)) out[k] = v;
+  }
+  return out;
+}
+
 export function sanitizeFieldTimes(x: unknown): FieldTimes {
   const out: FieldTimes = {};
   if (!isObject(x)) return out;
@@ -317,6 +328,8 @@ export interface PersistedState {
   resetAt?: Timestamp;
   /** Viewer id whose remote data this cache mirrors. */
   owner?: string;
+  /** Sync bases per skill/mistake document id (see Model.bases). Absent in older caches. */
+  bases?: Record<string, Timestamp>;
 }
 
 /* ── the model ───────────────────────────────────────────────────────────── */
@@ -327,8 +340,17 @@ export class Model {
   readonly skills = new Map<string, SkillState>();
   readonly mistakes = new Map<string, MistakeState>();
   readonly days = new Map<LocalDate, DayLog>();
+  /**
+   * Three-way merge bases, per skill/mistake document id: the updatedAt of the
+   * newest version this device knows is (or was) on the server. Raised when a
+   * remote version is merged, and when the server confirms a write of ours.
+   * Never lowered, except by a reset or an account switch (which clear it).
+   */
+  readonly bases = new Map<string, Timestamp>();
   resetAt: Timestamp | undefined;
   owner: string | undefined;
+  /** A base changed since the last takeBasesTouched() (persist, no need to notify). */
+  private basesTouched = false;
 
   constructor(private readonly clock: () => Date) {
     this.meta = defaultMeta(this.today(), this.nowIso());
@@ -390,6 +412,8 @@ export class Model {
     });
     if (isTimestamp(raw.resetAt)) this.resetAt = raw.resetAt;
     if (isSegment(raw.owner)) this.owner = raw.owner;
+    // Bookkeeping, not progress: unreadable entries are dropped silently (older caches have none).
+    for (const [k, t] of Object.entries(sanitizeBases(raw.bases))) this.bases.set(k, t);
     this.pruneDays();
     return dropped;
   }
@@ -406,6 +430,7 @@ export class Model {
     };
     if (this.resetAt) out.resetAt = this.resetAt;
     if (this.owner) out.owner = this.owner;
+    if (this.bases.size > 0) out.bases = Object.fromEntries(this.bases);
     return out;
   }
 
@@ -428,6 +453,8 @@ export class Model {
     this.skills.clear();
     this.mistakes.clear();
     this.days.clear();
+    if (this.bases.size > 0) this.basesTouched = true;
+    this.bases.clear();
     this.resetAt = undefined;
   }
 
@@ -660,22 +687,10 @@ export class Model {
     switch (body.kind) {
       case 'meta':
         return this.mergeMetaFrom(body.data, body.fields);
-      case 'skill': {
-        if (this.beforeReset(body.data.updatedAt)) return false;
-        const local = this.skills.get(body.data.skillId);
-        if (local && !remoteWins(local.updatedAt, body.data.updatedAt)) return false;
-        if (local && stableStringify(local) === stableStringify(body.data)) return false;
-        this.skills.set(body.data.skillId, clone(body.data));
-        return true;
-      }
-      case 'mistake': {
-        if (this.beforeReset(body.data.updatedAt)) return false;
-        const local = this.mistakes.get(body.data.tag);
-        if (local && !remoteWins(local.updatedAt, body.data.updatedAt)) return false;
-        if (local && stableStringify(local) === stableStringify(body.data)) return false;
-        this.mistakes.set(body.data.tag, clone(body.data));
-        return true;
-      }
+      case 'skill':
+        return this.mergeRecord(skillDocId(body.data.skillId), this.skills, body.data.skillId, body.data, mergeSkillStates);
+      case 'mistake':
+        return this.mergeRecord(mistakeDocId(body.data.tag), this.mistakes, body.data.tag, body.data, mergeMistakeStates);
       case 'day': {
         if (body.date < addDays(this.today(), -(LOCAL_DAYS - 1))) return false;
         const incoming = this.resetAt === undefined ? body.data : dayAfter(body.data, this.resetAt);
@@ -690,6 +705,74 @@ export class Model {
         return true;
       }
     }
+  }
+
+  /**
+   * Three-way merge of one remote skill/mistake version against the local one,
+   * using the base (the newest version this device knows was on the server):
+   *   • nothing newer than the base (an echo of our own write, a re-delivery, a
+   *     stale cached copy): the local version stands;
+   *   • local unchanged since the base (or the same content): the remote version
+   *     is adopted as is;
+   *   • changed on both sides since the base, or no base and they differ: the
+   *     progress-preserving merge, stamped after both so it is pushed.
+   * Afterwards the local version either equals the remote one or is newer than
+   * it (and so is pushed): devices always converge.
+   */
+  private mergeRecord<T extends SkillState | MistakeState>(
+    docId: string, records: Map<string, T>, key: string, remote: T, combine: (a: T, b: T) => T,
+  ): boolean {
+    if (this.beforeReset(remote.updatedAt)) return false;
+    const local = records.get(key);
+    const base = this.bases.get(docId);
+    this.raiseBase(docId, remote.updatedAt);
+    const adopt = (): boolean => {
+      if (local && stableStringify(local) === stableStringify(remote)) return false;
+      records.set(key, clone(remote));
+      return true;
+    };
+    if (!local) return adopt();
+    if (base !== undefined && !isLater(remote.updatedAt, base)) {
+      if (sameRecord(local, remote)) {
+        // The version we know is on the server, with our content: take its exact stamp.
+        return remote.updatedAt === base ? adopt() : false;
+      }
+      if (isLater(local.updatedAt, remote.updatedAt)) return false;
+      // Local stands, so it must supersede the remote copy to be pushed.
+      records.set(key, { ...local, updatedAt: this.stampPast(local.updatedAt, remote.updatedAt) });
+      return true;
+    }
+    if (sameRecord(local, remote) || local.updatedAt === base) return adopt();
+    const merged = combine(local, remote);
+    if (sameRecord(merged, remote)) return adopt();
+    if (sameRecord(merged, local) && isLater(local.updatedAt, remote.updatedAt)) return false;
+    merged.updatedAt = this.stampPast(local.updatedAt, remote.updatedAt);
+    records.set(key, merged);
+    return true;
+  }
+
+  /** A change time after both versions (and after the latest reset). */
+  private stampPast(a: Timestamp, b: Timestamp): Timestamp {
+    return stampAfter(undefined, this.floor(maxTs(a, b)), this.nowMs());
+  }
+
+  private raiseBase(docId: string, t: Timestamp): void {
+    if (!isLater(t, this.bases.get(docId))) return;
+    this.bases.set(docId, t);
+    this.basesTouched = true;
+  }
+
+  /** The server confirmed this version of a skill/mistake document (our own write, or its echo). */
+  confirmBase(docId: string, updatedAt: Timestamp): void {
+    const kind = parseDocId(docId)?.kind;
+    if ((kind === 'skill' || kind === 'mistake') && isTimestamp(updatedAt)) this.raiseBase(docId, updatedAt);
+  }
+
+  /** True once after any base changed (the cache needs saving). */
+  takeBasesTouched(): boolean {
+    const touched = this.basesTouched;
+    this.basesTouched = false;
+    return touched;
   }
 
   private mergeMetaFrom(remoteMeta: Meta, remoteTimes: FieldTimes): boolean {
@@ -747,6 +830,12 @@ export class Model {
     this.metaTimes = Object.fromEntries(kept);
     for (const [k, s] of [...this.skills]) if (tsMs(s.updatedAt) < cut) this.skills.delete(k);
     for (const [k, m] of [...this.mistakes]) if (tsMs(m.updatedAt) < cut) this.mistakes.delete(k);
+    for (const [k, t] of [...this.bases]) {
+      if (tsMs(t) < cut) {
+        this.bases.delete(k);
+        this.basesTouched = true;
+      }
+    }
     for (const [d, day] of [...this.days]) {
       const rest = dayAfter(day, resetAt);
       if (rest.attempts.length === 0 && rest.sessions.length === 0) this.days.delete(d);
@@ -791,6 +880,8 @@ export class Model {
       this.owner = other.owner;
       changed = true;
     }
+    // The other tab may know newer server versions (bases only rise).
+    for (const [k, t] of other.bases) if (tsMs(t) >= cut) this.raiseBase(k, t);
     return changed;
   }
 }

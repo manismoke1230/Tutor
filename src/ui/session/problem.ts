@@ -247,7 +247,15 @@ export class ProblemView {
       const f = safeFigure(this.figureHolder, this.opts.problem.figure, { size: 'inline', reducedMotion: this.opts.env.reduced() });
       if (f) this.figures.push(f);
     }
-    if (!this.opts.env.touch()) this.field.focus();
+    if (!this.opts.env.touch()) {
+      this.field.focus();
+      // The field takes focus without scrolling; in a short window it can sit below the fold
+      // (the lesson's try-it stacks text, picture and steps). Bring the step, field and buttons up.
+      requestAnimationFrameSafe(() => {
+        const box = this.actions.getBoundingClientRect?.();
+        if (box && typeof window !== 'undefined' && box.bottom > window.innerHeight) reveal(this.actions, 'end');
+      });
+    }
   }
 
   /** Re-shown after a refresher: keep state, replay figures. */

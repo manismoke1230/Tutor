@@ -141,11 +141,12 @@ export class LessonView {
     const place = () => {
       this.stageHost.replaceChildren(stage.el);
       this.syncFoot();
-      stage.shown?.();
-      // Each stage starts at the top of the page: the sticky header would cover the stage label otherwise.
+      // Each stage starts at the top of the page (the sticky header would cover the stage label
+      // otherwise). Before shown(): the try-it then scrolls its answer field into view.
       if (typeof window !== 'undefined' && this.el.isConnected && window.scrollY > 0 && typeof window.scrollTo === 'function') {
         guard(() => window.scrollTo({ top: 0 }), undefined, 'scroll');
       }
+      stage.shown?.();
     };
     if (!animate || !old.length || this.opts.env.reduced()) {
       place();

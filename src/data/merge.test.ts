@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { AttemptRecord, DayLog, Meta, SessionRecord } from '../types';
+import type { AttemptRecord, DayLog, Meta, MistakeState, SessionRecord, SkillState } from '../types';
 import { DAY_ATTEMPT_CAP } from '../types';
+import { defaultSkillState } from '../engine/mastery';
 import {
-  DOC_BYTES_MAX, attemptKey, changedMetaFields, dayAfter, isLater, mergeDays, mergeMeta, normalizeDay, remoteWins, sameDayContent,
-  stableStringify, stampAfter, utf8Bytes,
+  DOC_BYTES_MAX, attemptKey, changedMetaFields, dayAfter, isLater, mergeDays, mergeMeta, mergeMistakeStates, mergeSkillStates, normalizeDay,
+  remoteWins, sameDayContent, stableStringify, stampAfter, utf8Bytes,
 } from './merge';
+import { Model, type RemoteBody } from './model';
 
 const attempt = (at: string, over: Partial<AttemptRecord> = {}): AttemptRecord => ({
   at, skillId: 'w1.simplify', templateId: 'w1.simp.fraction', seed: 12, context: 'robot', mode: 'practice',
@@ -50,6 +52,134 @@ describe('whole-record LWW', () => {
     expect(remoteWins('2026-12-10T10:00:00.000Z', '2026-12-10T11:00:00.000Z')).toBe(true);
     expect(remoteWins('2026-12-10T12:00:00.000Z', '2026-12-10T11:00:00.000Z')).toBe(false);
     expect(remoteWins('2026-12-10T11:00:00.000Z', '2026-12-10T11:00:00.000Z')).toBe(true);
+  });
+});
+
+const ts = (h: number): string => new Date(Date.UTC(2026, 11, 10, h)).toISOString();
+const sk = (over: Partial<SkillState> = {}): SkillState => ({ ...defaultSkillState('w1.simplify', 'learning', ts(1)), ...over });
+const mk = (over: Partial<MistakeState> = {}): MistakeState => ({
+  tag: 'flipped-ratio', count: 1, firstSeen: '2026-12-05', lastSeen: '2026-12-09', lastSkillId: 'w1.gear-speed', lastTemplateId: 'w1.speed.slow-down',
+  beatStreak: 0, beatDays: [], reviewStage: 0, nextReview: '2026-12-11', status: 'active', updatedAt: ts(1), ...over,
+});
+
+describe('skills and mistakes: progress-preserving merge', () => {
+  it('keeps the skill further along, with the larger counters, either lessonDone and the latest lastPracticed', () => {
+    const laptop = sk({ status: 'confirming', soloStreak: 3, streakContexts: ['robot', 'car', 'bike'], confirmAfter: '2026-12-11', attempts: 5, soloCorrect: 3, lastPracticed: '2026-12-09', updatedAt: ts(2) });
+    const phone = sk({ lessonDone: true, attempts: 6, soloCorrect: 2, hintedCorrect: 2, sawSolution: 1, lastPracticed: '2026-12-10', updatedAt: ts(3) });
+    const m = mergeSkillStates(laptop, phone);
+    expect(m).toEqual({
+      ...laptop, lessonDone: true, attempts: 6, soloCorrect: 3, hintedCorrect: 2, sawSolution: 1, lastPracticed: '2026-12-10', updatedAt: ts(3),
+    });
+    expect(mergeSkillStates(phone, laptop)).toEqual(m); // commutative
+    // Status first, then reviewStage, then soloCorrect.
+    expect(mergeSkillStates(sk({ status: 'solid', reviewStage: 1 }), sk({ status: 'solid', reviewStage: 2, nextReview: '2026-12-17' })).nextReview).toBe('2026-12-17');
+    expect(mergeSkillStates(sk({ soloCorrect: 4, soloStreak: 0 }), sk({ soloCorrect: 3, soloStreak: 2 })).soloStreak).toBe(0);
+    expect(mergeSkillStates(sk({ status: 'ready' }), sk({ status: 'locked' })).status).toBe('ready');
+    expect('lastPracticed' in mergeSkillStates(sk(), sk({ attempts: 1 }))).toBe(false);
+  });
+
+  it('keeps the mistake further along, with the larger count, the widest seen range and every beat day', () => {
+    const beaten = mk({ status: 'beaten', beatStreak: 3, beatDays: ['2026-12-08', '2026-12-09'], count: 2, updatedAt: ts(2) });
+    const again = mk({ count: 3, firstSeen: '2026-12-03', lastSeen: '2026-12-10', beatDays: ['2026-12-07'], beatStreak: 1, updatedAt: ts(3) });
+    const m = mergeMistakeStates(beaten, again);
+    expect(m).toEqual({ ...beaten, count: 3, firstSeen: '2026-12-03', lastSeen: '2026-12-10', beatDays: ['2026-12-07', '2026-12-08', '2026-12-09'], updatedAt: ts(3) });
+    expect(mergeMistakeStates(again, beaten)).toEqual(m);
+    expect(mergeMistakeStates(mk({ beatStreak: 2 }), mk({ beatStreak: 1, count: 4 }))).toMatchObject({ beatStreak: 2, count: 4 });
+  });
+});
+
+describe('Model.mergeRemote: three-way for skills and mistakes', () => {
+  const NOW = new Date(Date.UTC(2026, 11, 10, 12));
+  const DOC = 'skill-w1.simplify';
+  const body = (data: SkillState): RemoteBody => ({ kind: 'skill', v: 1, updatedAt: data.updatedAt, data });
+  /** A model holding `local`, whose base is `base` (the version it knows is on the server). */
+  const model = (local: SkillState | null, base?: SkillState): Model => {
+    const m = new Model(() => NOW);
+    if (base) m.mergeRemote(body(base));
+    if (local) m.skills.set(local.skillId, local);
+    return m;
+  };
+  const confirming = sk({ status: 'confirming', soloStreak: 3, streakContexts: ['robot', 'car', 'bike'], confirmAfter: '2026-12-11', attempts: 5, soloCorrect: 3, updatedAt: ts(2) });
+  const stepBack = sk({ attempts: 6, soloCorrect: 3, hintedCorrect: 1, updatedAt: ts(3) }); // a hint after confirming
+
+  it('nothing newer than the base (an echo, a re-delivery, a stale copy): local stands', () => {
+    const m = model(stepBack, confirming);
+    expect(m.mergeRemote(body(confirming))).toBe(false);
+    expect(m.mergeRemote(body(sk({ status: 'solid', updatedAt: ts(1) })))).toBe(false); // older than the base
+    expect(m.getSkill('w1.simplify')).toEqual(stepBack);
+    expect(m.bases.get(DOC)).toBe(ts(2));
+  });
+
+  it('a confirmed write is the base: its echo never undoes a newer local change', () => {
+    const m = model(stepBack);
+    m.confirmBase(DOC, confirming.updatedAt);
+    expect(m.takeBasesTouched()).toBe(true);
+    expect(m.mergeRemote(body(confirming))).toBe(false);
+    expect(m.getSkill('w1.simplify')).toEqual(stepBack);
+  });
+
+  it('local unchanged since the base: the remote version is adopted as is, even a step back', () => {
+    const m = model(null, confirming);
+    expect(m.mergeRemote(body(stepBack))).toBe(true);
+    expect(m.getSkill('w1.simplify')).toEqual(stepBack);
+    expect(m.bases.get(DOC)).toBe(ts(3));
+  });
+
+  it('changed on both sides since the base, or no base: merged and stamped after both', () => {
+    const base = sk({ attempts: 4, soloCorrect: 2, updatedAt: ts(1) });
+    const phone = sk({ attempts: 5, soloCorrect: 2, hintedCorrect: 1, updatedAt: ts(4) });
+    for (const m of [model(phone, base), model(phone)]) {
+      expect(m.mergeRemote(body(confirming))).toBe(true);
+      const merged = m.getSkill('w1.simplify');
+      expect(merged).toEqual({ ...confirming, hintedCorrect: 1, updatedAt: merged.updatedAt });
+      expect(isLater(merged.updatedAt, ts(4))).toBe(true);
+      expect(m.bases.get(DOC)).toBe(ts(2));
+      expect(m.encode(DOC)?.updatedAt).toBe(merged.updatedAt);
+    }
+  });
+
+  it('the same content, or a merge that changes nothing remote: the remote copy is adopted exactly (nothing to push)', () => {
+    const same = model({ ...confirming, updatedAt: ts(5) });
+    expect(same.mergeRemote(body(confirming))).toBe(true);
+    expect(same.getSkill('w1.simplify')).toEqual(confirming);
+    const behind = model(sk({ attempts: 2, soloCorrect: 1, updatedAt: ts(1) }));
+    expect(behind.mergeRemote(body(confirming))).toBe(true);
+    expect(behind.getSkill('w1.simplify')).toEqual(confirming);
+  });
+
+  it('applies the same rules to mistakes', () => {
+    const m = new Model(() => NOW);
+    m.mistakes.set('flipped-ratio', mk({ count: 4, updatedAt: ts(3) }));
+    expect(m.mergeRemote({ kind: 'mistake', v: 1, updatedAt: ts(2), data: mk({ status: 'beaten', beatStreak: 3, count: 2, updatedAt: ts(2) }) })).toBe(true);
+    expect(m.getMistakes()[0]).toMatchObject({ status: 'beaten', count: 4 });
+    expect(isLater(m.getMistakes()[0].updatedAt, ts(3))).toBe(true);
+    expect(m.bases.get('mistake-flipped-ratio')).toBe(ts(2));
+  });
+
+  it('persists bases with the cache; caches without (or with damaged) bases still load', () => {
+    const m = model(stepBack, confirming);
+    const saved = JSON.parse(JSON.stringify(m.serialize())) as Record<string, unknown>;
+    expect(saved.bases).toEqual({ [DOC]: ts(2) });
+    const back = new Model(() => NOW);
+    expect(back.load(saved)).toBe(0);
+    expect(back.bases.get(DOC)).toBe(ts(2));
+
+    const { bases: _drop, ...old } = saved;
+    const legacy = new Model(() => NOW);
+    expect(legacy.load(old)).toBe(0);
+    expect(legacy.getSkill('w1.simplify')).toEqual(stepBack);
+    expect(legacy.bases.size).toBe(0);
+    expect('bases' in legacy.serialize()).toBe(false);
+
+    const damaged = new Model(() => NOW);
+    expect(damaged.load({ ...old, bases: { [DOC]: 'soon', 'day-2026-12-10': ts(1), meta: ts(1), 'mistake-flipped-ratio': ts(1) } })).toBe(0);
+    expect([...damaged.bases]).toEqual([['mistake-flipped-ratio', ts(1)]]);
+  });
+
+  it('a reset drops the bases from before it', () => {
+    const m = model(null, confirming);
+    m.applyReset(ts(6));
+    expect(m.bases.size).toBe(0);
   });
 });
 

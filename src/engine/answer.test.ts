@@ -101,3 +101,22 @@ describe('checkAnswer', () => {
     expect(sameValue(parseAnswer('0.333333'), third)).toBe(false);
   });
 });
+
+describe('format nudges', () => {
+  it('use the problem placeholder and ask for a fraction when lowest terms is the skill', () => {
+    const spec = { kind: 'fraction', value: 0.75, num: 3, den: 4, requireSimplest: true, placeholder: 'like 2/5' } as const;
+    const dec = checkAnswer(parseAnswer('0.75'), spec as never);
+    expect(dec.correct).toBe(false);
+    expect(dec.almost).toBe(true);
+    expect(dec.tag).toBeUndefined();
+    const ratio = checkAnswer(parseAnswer('3:4'), spec as never);
+    expect(ratio.feedback).toContain('like 2/5');
+    expect(ratio.feedback).not.toContain('1/3');
+  });
+
+  it('reads a trailing "ratio" as a unit', () => {
+    const p = parseAnswer('5:2 ratio');
+    expect(p.ok).toBe(true);
+    expect(p.form).toBe('ratio');
+  });
+});
