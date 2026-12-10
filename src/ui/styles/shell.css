@@ -459,6 +459,32 @@ h1[tabindex="-1"]:focus-visible {
   color: var(--ink-3);
 }
 
+/* Short windows (a laptop with Claude's header above the page): everything, the begin button
+   included, fits without scrolling. */
+@media (max-height: 760px) {
+  .boot {
+    padding-top: calc(var(--space-6) + var(--safe-top));
+    padding-bottom: calc(var(--space-6) + var(--safe-bottom));
+  }
+
+  .boot-rings {
+    width: min(76vw, 38dvh, 500px);
+  }
+
+  .boot-status,
+  .boot-words {
+    margin-top: var(--space-4);
+  }
+
+  .boot-greeting {
+    font-size: clamp(30px, 6.4dvh, 52px);
+  }
+
+  .boot-begin-wrap {
+    margin-top: var(--space-4);
+  }
+}
+
 /* ── Home ─────────────────────────────────────────────────── */
 
 .home-inner {
