@@ -1,6 +1,6 @@
 /* Mistake patterns: one entry per MistakeTag (src/types.ts), each with a
  * one-minute fix for the mistakes notebook. The Record type below makes the
- * compiler insist on all twelve tags. Examples use the Week 1 anchor machine
+ * compiler insist on every tag. Examples use the Week 1 anchor machine
  * (12T motor gear at 300 RPM driving a 36T wheel gear), never a try-it's numbers.
  * Owned by the Lessons workstream. */
 import type { MistakeInfo, MistakeTag } from '../types';
@@ -233,6 +233,31 @@ const BY_TAG: Record<MistakeTag, Omit<MistakeInfo, 'tag'>> = {
         kind: 'note',
         label: 'Quick check',
         text: m`When a small gear drives a big one, the wheel turns slower, so the first number should be the bigger one. $3:1$ reads as 3 motor turns for every 1 wheel turn.`,
+      },
+    ],
+  },
+
+  'full-turn-size': {
+    name: 'Wrong size for a full turn',
+    oneLiner: 'Used 100 or 180 for a full turn. A full turn is always 360 degrees.',
+    fix: [
+      {
+        kind: 'p',
+        text: 'Degrees are not percent. A circle is split into 360 degrees, so one full turn is 360°, half a turn is 180°, and a quarter turn is 90°.',
+      },
+      {
+        kind: 'figure',
+        figure: { kind: 'fraction-turn', teeth: 36, count: 9 },
+        caption: m`Fig. 1 · 9 of 36 teeth: $\frac{1}{4}$ of a turn, which is 90°, not 25°`,
+      },
+      {
+        kind: 'math',
+        tex: m`\frac{1}{4} \times 360 = 90 \text{ degrees}`,
+      },
+      {
+        kind: 'note',
+        label: 'Quick check',
+        text: 'A quarter turn is a right angle, the corner of a sheet of paper. If your answer for a quarter turn is not 90°, the full turn you started from was the wrong size.',
       },
     ],
   },

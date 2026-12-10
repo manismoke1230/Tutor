@@ -162,6 +162,7 @@ export type MistakeTag =
   | 'multiplied-denominator'  // multiplied by the bottom instead of dividing (300 × 3)
   | 'numerator-only'          // multiplied by the top and forgot to divide by the bottom
   | 'ratio-order'             // wrote a ratio in the wrong order (1:3 instead of 3:1)
+  | 'full-turn-size'          // used 100 or 180 for a full turn instead of 360 degrees
   | 'arithmetic'              // the method was right; a calculation slipped
   | 'unknown';                // wrong, and no known pattern matched
 

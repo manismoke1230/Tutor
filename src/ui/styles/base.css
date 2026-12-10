@@ -246,6 +246,12 @@ kbd {
 
 .math math {
   font-size: 1.08em;
+  /* Numbers and words in the UI face so equations sit in the same type as the prose. */
+  font-family: var(--font-sans);
+}
+
+.math mi {
+  font-family: var(--font-sans);
 }
 
 /* Inline fractions at full size: the compact style is too small to read on a phone. */

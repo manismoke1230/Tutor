@@ -317,8 +317,8 @@ function degreesWork(p: FotDegreesParams, ctx: Ctx): Worked {
 const fullTurnStep = () => step('full-turn', 'How many degrees make one full turn?', stepNum(360, 'degrees'),
   'A full turn goes all the way around a circle, and a circle is split into 360 degrees.',
   [
-    rule('unknown', isNum(180), '180° is only half a turn. How many degrees take you all the way around?'),
-    rule('unknown', isNum(100), 'Degrees are not percent. How many degrees go all the way around a circle?'),
+    rule('full-turn-size', isNum(180), '180° is only half a turn. How many degrees take you all the way around?'),
+    rule('full-turn-size', isNum(100), 'Degrees are not percent. How many degrees go all the way around a circle?'),
   ]);
 
 function degreesBuild(p: FotDegreesParams, ctx: Ctx): Built {
@@ -342,8 +342,8 @@ function degreesBuild(p: FotDegreesParams, ctx: Ctx): Built {
         rules: [
           flipped,
           rule('unknown', isNum(p.deg), `${n(p.deg)} is the angle in degrees. To make it a fraction of a turn, compare it with the degrees in one full turn.`),
-          rule('unknown', isFrac(p.deg, 180), 'A full turn is 360°, not 180°. 180° is only half a turn. Try again with a full turn on the bottom.'),
-          rule('unknown', isFrac(p.deg, 100), 'Degrees are not out of 100. A full turn is 360°. Try again with that on the bottom.'),
+          rule('full-turn-size', isFrac(p.deg, 180), 'A full turn is 360°, not 180°. 180° is only half a turn. Try again with a full turn on the bottom.'),
+          rule('full-turn-size', isFrac(p.deg, 100), 'Degrees are not out of 100. A full turn is 360°. Try again with that on the bottom.'),
         ],
         otherwise: 'Not quite. A full turn is 360°. Write the degrees turned over 360, then simplify if you like.',
       }),
@@ -369,7 +369,7 @@ function degreesBuild(p: FotDegreesParams, ctx: Ctx): Built {
   }
   rules.push(
     rule('unknown', isFrac(a, b), `That's the fraction you started with. The question wants degrees: how many degrees is ${F(a, b)} of a 360° turn?`),
-    rule('unknown', isNum((100 * a) / b), 'A full turn is 360°, not 100. Try the same steps starting from 360°.'),
+    rule('full-turn-size', isNum((100 * a) / b), 'A full turn is 360°, not 100. Try the same steps starting from 360°.'),
     rule('arithmetic', slip(D),
       `So close. Your method looks right, so check the arithmetic: work out ${m(`360 \\div ${b}`)} again${a > 1 ? `, then multiply by ${n(a)}` : ''}.`),
   );
@@ -416,7 +416,7 @@ export const fotDegrees = defineTemplate<FotDegreesParams>({
   id: 'w1.fot.degrees',
   skillId: 'w1.fraction-of-turn',
   contexts: ['robot', 'arm', 'engine', 'lego', 'printer', 'drill', 'car', 'bike'],
-  targets: ['flipped-fraction', 'multiplied-denominator', 'numerator-only', 'arithmetic'],
+  targets: ['flipped-fraction', 'multiplied-denominator', 'numerator-only', 'full-turn-size', 'arithmetic'],
   curated: [
     { context: 'robot', params: { mode: 'to-fraction', deg: 90 } },
     { context: 'arm', params: { mode: 'to-degrees', a: 1, b: 3 } },

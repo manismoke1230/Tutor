@@ -216,7 +216,10 @@ export class ProblemView {
           onRung: (r) => this.onRung(r),
           onTwin: opts.onTwin,
           onToggle: (open) => this.onLadderToggle(open),
-          returnFocus: () => this.stuckBtn ?? this.field.input,
+          // Closing the hints means "back to work": on a keyboard, land in the answer field so Enter
+          // checks an answer instead of re-opening the hints from the focused "I'm stuck" button.
+          returnFocus: () =>
+            !env.touch() && (this.phase === 'answer' || this.phase === 'wrong') ? this.field.input : (this.stuckBtn ?? this.field.input),
         })
       : null;
     if (this.ladder) this.el.append(this.ladder.el, this.ladder.scrim);

@@ -391,6 +391,7 @@ const MISTAKE_NAMES: Record<MistakeTag, [string, string]> = {
   'multiplied-denominator': ['Multiplied by the bottom', 'Multiplied by the bottom instead of dividing.'],
   'numerator-only': ['Forgot the bottom', 'Multiplied by the top and forgot to divide by the bottom.'],
   'ratio-order': ['Ratio in the wrong order', 'Wrote 1:3 where 3:1 was meant.'],
+  'full-turn-size': ['Wrong size for a full turn', 'Used 100 or 180 for a full turn instead of 360 degrees.'],
   arithmetic: ['Arithmetic slip', 'The method was right; a calculation slipped.'],
   unknown: ['Something else', 'Wrong, and no known pattern matched.'],
 };

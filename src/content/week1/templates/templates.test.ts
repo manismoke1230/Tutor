@@ -172,7 +172,7 @@ const CASES: Case[] = [
       return [
         { tag: 'flipped-fraction', text: `360/${p.deg}` },
         { tag: 'unknown', text: `${p.deg}` },
-        { tag: 'unknown', text: `${p.deg}/180` },
+        { tag: 'full-turn-size', text: `${p.deg}/180` },
       ];
     }
     const D = (360 * p.a) / p.b;

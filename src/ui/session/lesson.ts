@@ -142,9 +142,9 @@ export class LessonView {
       this.stageHost.replaceChildren(stage.el);
       this.syncFoot();
       stage.shown?.();
-      if (typeof window !== 'undefined' && this.el.isConnected) {
-        const top = this.el.getBoundingClientRect().top;
-        if (top < 0 && typeof window.scrollBy === 'function') guard(() => window.scrollBy({ top: top - 8 }), undefined, 'scroll');
+      // Each stage starts at the top of the page: the sticky header would cover the stage label otherwise.
+      if (typeof window !== 'undefined' && this.el.isConnected && window.scrollY > 0 && typeof window.scrollTo === 'function') {
+        guard(() => window.scrollTo({ top: 0 }), undefined, 'scroll');
       }
     };
     if (!animate || !old.length || this.opts.env.reduced()) {

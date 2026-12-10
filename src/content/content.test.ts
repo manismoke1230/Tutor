@@ -89,6 +89,7 @@ const ALL_TAGS = [
   'multiplied-denominator',
   'numerator-only',
   'ratio-order',
+  'full-turn-size',
   'arithmetic',
   'unknown',
 ] as const satisfies readonly MistakeTag[];
@@ -461,7 +462,7 @@ describe('Week 1 lessons', () => {
 /* ── Mistakes ─────────────────────────────────────────────────────────────── */
 
 describe('mistake patterns', () => {
-  it('cover all 12 tags exactly once', () => {
+  it('cover every tag exactly once', () => {
     expect(MISTAKES.map((mi) => mi.tag)).toEqual([...ALL_TAGS]);
   });
 

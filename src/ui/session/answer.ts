@@ -114,7 +114,7 @@ export function createAnswerField(opts: AnswerFieldOptions): AnswerField {
     input.placeholder = spec.placeholder ?? (spec.kind === 'fraction' ? 'like 3/4' : spec.kind === 'ratio' ? 'like 3:1' : 'your answer');
     unit.textContent = spec.unit ?? '';
     unit.hidden = !spec.unit;
-    srLabel.textContent = label ?? opts.label ?? (spec.unit ? `Your answer, in ${spec.unit}` : 'Your answer');
+    srLabel.textContent = label ?? opts.label ?? (spec.unit ? `Your answer (${spec.unit})` : 'Your answer');
   };
   setSpec(opts.spec);
 
