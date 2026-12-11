@@ -398,6 +398,9 @@ export function appCommands(ctx: AppContext, shell: ShellServices | undefined): 
     { id: 'notebook', label: 'Mistakes notebook', hint: 'Go to', keywords: 'errors fixes patterns', run: () => ctx.navigate('notebook') },
     { id: 'home', label: 'Home', hint: 'Go to', keywords: 'dashboard today back', run: () => ctx.navigate('home') },
     { id: 'lab', label: 'Gear lab', hint: 'Go to', keywords: 'gears ratio playground experiment', run: () => ctx.navigate('lab') },
+    { id: 'progress', label: 'Progress', hint: 'Go to', keywords: 'map plates skills stats readiness calendar trend solo rate', run: () => ctx.navigate('progress') },
+    { id: 'aleks', label: 'ALEKS practice', hint: 'Big test', keywords: 'aleks placement test practice exam timed mixed', run: () => ctx.navigate('aleks') },
+    { id: 'placement', label: 'Placement check', hint: 'Check', keywords: 'diagnostic placement what do i know skip known', run: () => ctx.navigate('placement') },
   ];
   if (ctx.voice.available) {
     const on = ctx.voice.enabled();

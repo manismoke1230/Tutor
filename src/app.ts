@@ -25,6 +25,9 @@ import * as libraryView from './ui/views/library';
 import * as notebookView from './ui/views/notebook';
 import * as settingsView from './ui/views/settings';
 import * as labView from './ui/views/lab';
+import * as placementView from './ui/views/placement';
+import * as progressView from './ui/views/progress';
+import * as aleksView from './ui/views/aleks';
 
 export interface StartOptions {
   /** Clock (dev previews and tests use a fixed one). */
@@ -47,7 +50,7 @@ export interface AppHandle {
   destroy(): void;
 }
 
-const VIEWS: readonly ViewName[] = ['boot', 'home', 'session', 'notebook', 'library', 'lab', 'settings'];
+const VIEWS: readonly ViewName[] = ['boot', 'home', 'session', 'notebook', 'library', 'lab', 'settings', 'placement', 'progress', 'aleks'];
 const HERO_VIEWS: readonly ViewName[] = ['boot', 'home'];
 
 /** Map a location hash to a view. Unknown → home. #session never opens without in-app params
@@ -229,6 +232,12 @@ export async function startApp(root: HTMLElement, opts: StartOptions = {}): Prom
           return settingsView.mount(ctx, el, params);
         case 'lab':
           return labView.mount(ctx, el, params);
+        case 'placement':
+          return placementView.mount(ctx, el, params);
+        case 'progress':
+          return progressView.mount(ctx, el, params);
+        case 'aleks':
+          return aleksView.mount(ctx, el, params);
         case 'session':
           return mountSession(ctx, el, toSessionParams(params, content));
       }

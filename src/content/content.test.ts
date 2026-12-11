@@ -3,6 +3,7 @@
 import temml from 'temml';
 import { describe, expect, it } from 'vitest';
 import { WEEK1_SKILLS, type Block, type FigureSpec, type Lesson, type MistakeTag, type SkillId } from '../types';
+import type { CoreMistakeTag } from './mistakes';
 import { splitMath } from '../ui/math';
 import { content } from './index';
 import { MISTAKES } from './mistakes';
@@ -92,9 +93,9 @@ const ALL_TAGS = [
   'full-turn-size',
   'arithmetic',
   'unknown',
-] as const satisfies readonly MistakeTag[];
-// Compile-time: ALL_TAGS must list every MistakeTag.
-const allTagsListed: Exclude<MistakeTag, (typeof ALL_TAGS)[number]> extends never ? true : false = true;
+] as const satisfies readonly CoreMistakeTag[];
+// Compile-time: ALL_TAGS must list every core MistakeTag (weeks 2–12 test their own).
+const allTagsListed: Exclude<CoreMistakeTag, (typeof ALL_TAGS)[number]> extends never ? true : false = true;
 
 /* ── String collection ────────────────────────────────────────────────────── */
 
@@ -564,11 +565,12 @@ describe('copy rules', () => {
 /* ── Registry ─────────────────────────────────────────────────────────────── */
 
 describe('content registry', () => {
-  it('exposes the Week 1 arrays', () => {
-    expect(content.skills).toBe(WEEK1_SKILL_DEFS);
-    expect(content.lessons).toBe(WEEK1_LESSONS);
-    expect(content.templates).toBe(WEEK1_TEMPLATES);
-    expect(content.mistakes).toBe(MISTAKES);
+  it('starts with the Week 1 arrays, in order', () => {
+    expect(content.skills.slice(0, WEEK1_SKILL_DEFS.length)).toEqual(WEEK1_SKILL_DEFS);
+    expect(content.lessons.slice(0, WEEK1_LESSONS.length)).toEqual(WEEK1_LESSONS);
+    expect(content.templates.slice(0, WEEK1_TEMPLATES.length)).toEqual(WEEK1_TEMPLATES);
+    expect(content.mistakes.slice(0, MISTAKES.length)).toEqual(MISTAKES);
+    expect(content.weeks.map((w) => w.week)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it('looks up skills, lessons and mistakes by id', () => {
@@ -585,7 +587,7 @@ describe('content registry', () => {
     expect(() => content.lesson('lesson.nope')).toThrow(/lesson "lesson\.nope"/);
     expect(() => content.lessonForSkill('w9.nope' as SkillId)).toThrow(/skill "w9\.nope"/);
     expect(() => content.template('w9.nope')).toThrow(/template "w9\.nope"/);
-    expect(() => content.mistake('nope' as MistakeTag)).toThrow(/mistake "nope"/);
+    expect(content.mistake('nope' as MistakeTag).name).toBe('Nope');
   });
 });
 

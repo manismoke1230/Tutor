@@ -33,8 +33,28 @@ export function figureCaption(spec: FigureSpec, n = 1): string {
       return `${fig} · ${spec.total}${spec.unit ? ` ${spec.unit}` : ''} in ${spec.parts} equal parts`;
     case 'gear-lab':
       return `${fig} · Gear lab`;
+    default:
+      return `${fig} · ${FIGURE_NAMES[spec.kind] ?? 'Diagram'}`;
   }
 }
+
+/** Plain names for the weeks 2–12 figures (a template's own `caption` wins when it has one). */
+const FIGURE_NAMES: Partial<Record<FigureSpec['kind'], string>> = {
+  'fraction-bars': 'Fraction bars',
+  'number-line': 'Number line',
+  'coord-plane': 'Coordinate plane',
+  'right-triangle': 'Right triangle',
+  circle: 'Wheel',
+  cylinder: 'Engine cylinder in section',
+  'unit-chain': 'Conversion chain',
+  balance: 'Balance',
+  vector: 'Force and its parts',
+  'powers-of-ten': 'Powers of ten',
+  table: 'Table',
+  'similar-triangles': 'Similar triangles',
+  crank: 'Crank and piston',
+  'percent-bar': 'Percent bar',
+};
 
 export function contextLabel(c: ContextId | undefined): string {
   return c ? c.toUpperCase() : '';

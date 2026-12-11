@@ -380,7 +380,7 @@ export const MOCK_LESSONS: Lesson[] = [
 
 /* ── Mistakes ───────────────────────────────────────────────────────── */
 
-const MISTAKE_NAMES: Record<MistakeTag, [string, string]> = {
+const MISTAKE_NAMES: Partial<Record<MistakeTag, [string, string]>> = {
   'flipped-fraction': ['Flipped the fraction', 'Wrote the fraction upside down.'],
   'flipped-ratio': ['Flipped the ratio', 'Used the gear ratio upside down, so slower became faster.'],
   'not-simplified': ['Not in lowest terms', 'Right value, but it could be simpler.'],
@@ -396,11 +396,11 @@ const MISTAKE_NAMES: Record<MistakeTag, [string, string]> = {
   unknown: ['Something else', 'Wrong, and no known pattern matched.'],
 };
 
-export const MOCK_MISTAKES: MistakeInfo[] = (Object.keys(MISTAKE_NAMES) as MistakeTag[]).map((tag) => ({
+export const MOCK_MISTAKES: MistakeInfo[] = (Object.entries(MISTAKE_NAMES) as [MistakeTag, [string, string]][]).map(([tag, [name, oneLiner]]) => ({
   tag,
-  name: MISTAKE_NAMES[tag][0],
-  oneLiner: MISTAKE_NAMES[tag][1],
-  fix: [{ kind: 'p', text: MISTAKE_NAMES[tag][1] }],
+  name,
+  oneLiner,
+  fix: [{ kind: 'p', text: oneLiner }],
 }));
 
 /* ── Registry ───────────────────────────────────────────────────────── */
@@ -413,7 +413,10 @@ function need<T>(found: T | undefined, what: string): T {
 /** Build a registry from parts (the dev preview merges real and mock parts). */
 export function makeRegistry(parts: { skills: SkillDef[]; lessons: Lesson[]; templates: ProblemTemplate[]; mistakes: MistakeInfo[] }): ContentRegistry {
   const { skills, lessons, templates, mistakes } = parts;
+  const weeks = [...new Set(skills.map((s) => s.week))].map((w) => ({ week: w, code: `Build ${String(w).padStart(2, '0')}`, title: `Week ${w}`, blurb: '' }));
   return {
+    weeks,
+    week: (n: number) => need(weeks.find((w) => w.week === n), `week ${n}`),
     skills,
     skill: (id: SkillId) => need(skills.find((s) => s.id === id), `skill ${id}`),
     lessons,

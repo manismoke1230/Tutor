@@ -5,9 +5,17 @@
  * Owned by the Lessons workstream. */
 import type { MistakeInfo, MistakeTag } from '../types';
 
+/** The tags written here: Week 1's, plus the any-week ones. Weeks 2–12 write their own
+ *  (src/content/week<N>/mistakes.ts, exported through the week's index). */
+export type CoreMistakeTag = Extract<
+  MistakeTag,
+  | 'flipped-fraction' | 'flipped-ratio' | 'not-simplified' | 'partly-simplified' | 'one-part-only' | 'added-instead'
+  | 'used-one-count' | 'multiplied-denominator' | 'numerator-only' | 'ratio-order' | 'full-turn-size' | 'arithmetic' | 'unknown'
+>;
+
 const m = String.raw;
 
-const BY_TAG: Record<MistakeTag, Omit<MistakeInfo, 'tag'>> = {
+const BY_TAG: Record<CoreMistakeTag, Omit<MistakeInfo, 'tag'>> = {
   'flipped-fraction': {
     name: 'Flipped the fraction',
     oneLiner: 'Wrote the whole on top and the part underneath, like 36/12 instead of 12/36.',
@@ -307,4 +315,4 @@ const BY_TAG: Record<MistakeTag, Omit<MistakeInfo, 'tag'>> = {
 };
 
 /** One entry per MistakeTag, in the order the tags are declared in src/types.ts. */
-export const MISTAKES: MistakeInfo[] = (Object.keys(BY_TAG) as MistakeTag[]).map((tag) => ({ tag, ...BY_TAG[tag] }));
+export const MISTAKES: MistakeInfo[] = (Object.keys(BY_TAG) as CoreMistakeTag[]).map((tag) => ({ tag, ...BY_TAG[tag] }));

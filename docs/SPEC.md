@@ -1,4 +1,8 @@
-# Torque — Step 1 build spec
+# Torque — build spec
+
+> Step 2 (the upgrades): weeks 2–12 follow **docs/COURSE.md** (ids, plates, prerequisites, tags,
+> answer kinds, figures, quality bar). New views: `#placement`, `#progress`, `#aleks`. New answer
+> kinds: choice, pair, set, scientific notation. Everything below still holds.
 
 Torque is a personal learning site for one person: **Robiel** ("Robi"), a student in Columbus,
 Ohio, heading to Columbus State, then Ohio State for mechanical engineering. Math is Robiel's

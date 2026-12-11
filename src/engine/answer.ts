@@ -23,11 +23,22 @@ const RE_NUMBER = new RegExp(`^${NUM}$`);
 const RE_RATIO = new RegExp(`^(${NUM})\\s*(?::|to)\\s*(${NUM})$`);
 const RE_FRACTION = new RegExp(`^(${NUM})\\s*\\/\\s*(${NUM})$`);
 const RE_MIXED = /^(-?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/;
+// 4.5 × 10^3, 4.5x10^-3, 4.5*10^(3), 4.5 · 10^3, 10^3, 4.5e3
+const RE_SCI = new RegExp(`^(?:(${NUM})\\s*(?:x|×|\\*|·|⋅)\\s*)?10\\s*\\^\\s*\\(?\\s*(-?\\d+)\\s*\\)?$`);
+const RE_E = new RegExp(`^(${NUM})e(-?\\d+)$`);
+// 2√13, -√52, √(52), √3/2
+const RE_ROOT = new RegExp(`^(${NUM}|-)?\\s*(?:\\*|×)?\\s*√\\s*\\(?\\s*(${NUM})\\s*\\)?(?:\\s*\\/\\s*(${NUM}))?$`);
+// 2π, π/4, 3π/2, -π
+const RE_PI = new RegExp(`^(${NUM}|-)?\\s*(?:\\*|×)?\\s*π(?:\\s*\\/\\s*(${NUM}))?$`);
 
 const HELP = 'Type a number like 80, a fraction like 2/5, or a ratio like 3:1.';
 
-/** Normalise unicode and noise so the regexes can do their job. */
-function normalise(raw: string): string {
+const SUPERSCRIPT: Record<string, string> = {
+  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-',
+};
+
+/** Normalise unicode and noise so the regexes can do their job. `list` keeps commas (pairs and sets). */
+function normalise(raw: string, list = false): string {
   let s = raw.trim().toLowerCase();
   s = s.replace(/[−–—]/g, '-');      // minus / dashes → hyphen-minus
   s = s.replace(/[⁄∕÷]/g, '/');           // fraction slash, division slash, ÷ → /
@@ -36,8 +47,12 @@ function normalise(raw: string): string {
   // "1½" → "1 1/2", lone "½" → "1/2"
   s = s.replace(/(\d)\s*([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, (_m, d: string, v: string) => `${d} ${VULGAR[v]}`);
   s = s.replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, (v) => VULGAR[v]);
-  s = s.replace(/^(?:answer\s*[:=]?|[a-z]\s*=|=|≈|~)\s*/, '');  // "x = 4", "= 4", "≈ 4"
-  s = s.replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g, '$1');        // 1,200 → 1200
+  // 10³ → 10^3, 10⁻⁴ → 10^-4
+  s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g, (sup) => `^${[...sup].map((c) => SUPERSCRIPT[c]).join('')}`);
+  s = s.replace(/square\s*root\s*(?:of\s*)?/g, '√').replace(/sqrt\s*/g, '√');
+  s = s.replace(/(?<![a-z])pi(?![a-z])/g, 'π');
+  s = list ? s.replace(/^(?:answer\s*[:=]?|=|≈|~)\s*/, '') : s.replace(/^(?:answer\s*[:=]?|[a-z]\s*=|=|≈|~)\s*/, '');  // "x = 4", "= 4", "≈ 4"
+  if (!list) s = s.replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g, '$1');  // 1,200 → 1200
   // Strip one trailing unit word, but never strip everything.
   const stripped = s.replace(TRAILING_UNITS, '');
   if (stripped.trim() !== '') s = stripped;
@@ -46,11 +61,21 @@ function normalise(raw: string): string {
 
 const isInt = (x: number) => Number.isFinite(x) && Math.abs(x - Math.round(x)) < 1e-12;
 
-/** Parse what the learner typed. Never throws. */
-export function parseAnswer(raw: string): ParsedAnswer {
+/** Parse what the learner typed. Never throws. Pass the answer kind for pairs, sets and choices
+ *  (a choice's raw text is the index of the button pressed). */
+export function parseAnswer(raw: string, kind?: AnswerSpec['kind']): ParsedAnswer {
   const base: ParsedAnswer = { ok: false, raw };
-  if (raw.trim() === '') return { ...base, error: 'Type your answer first.' };
-  const s = normalise(raw);
+  if (raw.trim() === '') return { ...base, error: kind === 'choice' ? 'Pick one first.' : 'Type your answer first.' };
+  if (kind === 'choice') {
+    const i = Number(raw.trim());
+    return Number.isInteger(i) && i >= 0 && i < 26 ? { ok: true, raw, form: 'choice', choice: i, value: i } : { ...base, error: 'Pick one first.' };
+  }
+  if (kind === 'pair' || kind === 'set') return parseList(raw, kind);
+  return parseScalar(raw, normalise(raw));
+}
+
+function parseScalar(raw: string, s: string): ParsedAnswer {
+  const base: ParsedAnswer = { ok: false, raw };
 
   let m = RE_MIXED.exec(s);
   if (m) {
@@ -85,6 +110,32 @@ export function parseAnswer(raw: string): ParsedAnswer {
     return { ok: true, raw, form: 'ratio', a, b, value: a / b };
   }
 
+  m = RE_SCI.exec(s) ?? RE_E.exec(s);
+  if (m) {
+    const mantissa = m[1] === undefined ? 1 : Number(m[1]);
+    const exponent = Number(m[2]);
+    const v = mantissa * 10 ** exponent;
+    if (Number.isFinite(v) && Math.abs(exponent) <= 300) return { ok: true, raw, form: 'sci', value: v, mantissa, exponent };
+  }
+
+  m = RE_ROOT.exec(s);
+  if (m) {
+    const k = m[1] === undefined ? 1 : m[1] === '-' ? -1 : Number(m[1]);
+    const r = Number(m[2]);
+    const d = m[3] === undefined ? 1 : Number(m[3]);
+    if (r < 0) return { ...base, error: "A square root needs a number that isn't negative." };
+    if (d === 0) return { ...base, error: "The bottom of a fraction can't be 0." };
+    return { ok: true, raw, form: 'root', value: (k * Math.sqrt(r)) / d };
+  }
+
+  m = RE_PI.exec(s);
+  if (m) {
+    const k = m[1] === undefined ? 1 : m[1] === '-' ? -1 : Number(m[1]);
+    const d = m[2] === undefined ? 1 : Number(m[2]);
+    if (d === 0) return { ...base, error: "The bottom of a fraction can't be 0." };
+    return { ok: true, raw, form: 'pi', value: (k * Math.PI) / d };
+  }
+
   if (RE_NUMBER.test(s)) {
     const v = Number(s);
     if (!Number.isFinite(v)) return { ...base, error: HELP };
@@ -92,6 +143,36 @@ export function parseAnswer(raw: string): ParsedAnswer {
   }
 
   return { ...base, error: HELP };
+}
+
+const PAIR_HELP = 'Type both numbers in order, like (2, 5).';
+const SET_HELP = 'Type each answer with a comma between, like -3, 4.';
+
+/** "(2, 5)", "2, 5", "x = 2, y = 5" (pair) · "-3, 4", "x = -3 or x = 4" (set). */
+function parseList(raw: string, kind: 'pair' | 'set'): ParsedAnswer {
+  const base: ParsedAnswer = { ok: false, raw };
+  const s = normalise(raw, true).replace(/^\(\s*/, '').replace(/\s*\)$/, '');
+  const named: Record<string, number> = {};
+  const pieces = s.split(/\s*(?:,|;|\band\b|\bor\b|&)\s*/).filter((x) => x !== '');
+  const values: number[] = [];
+  for (const piece of pieces) {
+    const nm = /^([a-z])\s*=\s*(.+)$/.exec(piece);
+    const text = nm ? nm[2] : piece;
+    const p = parseScalar(text, normalise(text));
+    if (!p.ok || p.value === undefined || p.form === 'ratio') return { ...base, error: kind === 'pair' ? PAIR_HELP : SET_HELP };
+    if (nm) named[nm[1]] = p.value;
+    values.push(p.value);
+  }
+  if (kind === 'pair') {
+    // "y = 5, x = 2" means (2, 5).
+    if (named.x !== undefined && named.y !== undefined && Object.keys(named).length === 2) {
+      return { ok: true, raw, form: 'pair', values: [named.x, named.y], value: named.x };
+    }
+    if (values.length !== 2) return { ...base, error: values.length < 2 ? 'Type both numbers, like (2, 5).' : PAIR_HELP };
+    return { ok: true, raw, form: 'pair', values, value: values[0] };
+  }
+  if (values.length === 0) return { ...base, error: SET_HELP };
+  return { ok: true, raw, form: 'list', values, value: values[0] };
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -172,10 +253,26 @@ export function checkAnswer(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
   if (!p.ok || p.value === undefined) {
     return { correct: false, feedback: p.error ?? HELP };
   }
+  if (spec.kind === 'choice') {
+    return p.choice === spec.value ? { correct: true, feedback: 'Correct.' } : wrong();
+  }
+  if (spec.kind === 'pair') return checkPair(p, spec);
+  if (spec.kind === 'set') return checkSet(p, spec);
+
   const same = sameValue(p, spec);
 
   if (spec.kind === 'number') {
-    if (same) return { correct: true, feedback: 'Correct.' };
+    if (same) {
+      if (spec.requireSci && !isSciForm(p)) {
+        return {
+          correct: false,
+          almost: true,
+          tag: 'sci-form',
+          feedback: 'Right value. Now write it in scientific notation: a number from 1 up to (not including) 10, times a power of ten, like 4.2 × 10^5.',
+        };
+      }
+      return { correct: true, feedback: 'Correct.' };
+    }
     return wrong();
   }
 
@@ -233,6 +330,51 @@ export function checkAnswer(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
   return wrong();
 }
 
+/** Written as m × 10^n with 1 ≤ |m| < 10. */
+export function isSciForm(p: ParsedAnswer): boolean {
+  if (p.form !== 'sci' || p.mantissa === undefined) return false;
+  const a = Math.abs(p.mantissa);
+  return a >= 1 && a < 10;
+}
+
+const tolFor = (spec: AnswerSpec, v: number): number => spec.tolerance ?? defaultTolerance(v);
+
+function checkPair(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
+  const v = p.values;
+  if (!v || v.length !== 2 || spec.x === undefined || spec.y === undefined) return { correct: false, feedback: p.error ?? PAIR_HELP };
+  if (approxEqual(v[0], spec.x, tolFor(spec, spec.x)) && approxEqual(v[1], spec.y, tolFor(spec, spec.y))) return { correct: true, feedback: 'Correct.' };
+  if (spec.x !== spec.y && approxEqual(v[0], spec.y, tolFor(spec, spec.y)) && approxEqual(v[1], spec.x, tolFor(spec, spec.x))) {
+    return { correct: false, tag: 'swapped-xy', feedback: 'Right numbers, wrong order. An ordered pair is always (x, y): across first, then up.' };
+  }
+  if (approxEqual(v[0], spec.x, tolFor(spec, spec.x)) || approxEqual(v[1], spec.y, tolFor(spec, spec.y))) {
+    return { correct: false, tag: 'partial-solution', feedback: 'One of the two numbers is right. Check the other one by putting both back into the equations.' };
+  }
+  return wrong();
+}
+
+function checkSet(p: ParsedAnswer, spec: AnswerSpec): Diagnosis {
+  const want = uniqueNums(spec.values ?? [spec.value], spec);
+  const got = uniqueNums(p.values ?? (p.value !== undefined ? [p.value] : []), spec);
+  if (!got.length) return { correct: false, feedback: p.error ?? SET_HELP };
+  const has = (list: number[], x: number) => list.some((y) => approxEqual(x, y, tolFor(spec, y)));
+  const hits = got.filter((x) => has(want, x)).length;
+  if (hits === want.length && got.length === want.length) return { correct: true, feedback: 'Correct.' };
+  if (hits === got.length && got.length < want.length) {
+    return {
+      correct: false,
+      tag: 'partial-solution',
+      feedback: want.length === 2 ? "That's one of them. There's a second answer: look for it too." : `That's ${got.length} of the ${want.length}. Look for the rest.`,
+    };
+  }
+  return wrong();
+}
+
+function uniqueNums(xs: number[], spec: AnswerSpec): number[] {
+  const out: number[] = [];
+  for (const x of xs) if (Number.isFinite(x) && !out.some((y) => approxEqual(x, y, tolFor(spec, y)))) out.push(x);
+  return out;
+}
+
 /** The problem's own input example ("like 2/5"), so a nudge never shows a fixed example that could be the answer. */
 function example(spec: AnswerSpec, fallback: string): string {
   const ph = spec.placeholder?.replace(/\s+or a decimal$/, '').trim();
@@ -266,6 +408,28 @@ export function texFrac(num: number, den: number): string {
 /** TML inline fraction: "$\frac{12}{36}$" */
 export function frac(num: number, den: number): string {
   return `$${texFrac(num, den)}$`;
+}
+
+/** A number to `digits` significant figures for prose: 0.004512 → "0.00451", 123456 → "123,000". */
+export function fmtSig(n: number, digits = 3): string {
+  if (n === 0 || !Number.isFinite(n)) return fmt(n);
+  const v = Number(n.toPrecision(digits));
+  if (Math.abs(v) >= 0.01) return Math.abs(v) >= 1000 ? fmt(Math.round(v)) : String(v);
+  return String(v);
+}
+
+/** Scientific notation as TeX: (4.5, 3) → "4.5 \times 10^{3}". */
+export function sciTex(mantissa: number, exponent: number): string {
+  return `${String(Number(mantissa.toPrecision(6)))} \times 10^{${exponent}}`;
+}
+
+/** Split a number into scientific notation: 45000 → [4.5, 4]. */
+export function toSci(n: number): [number, number] {
+  if (n === 0) return [0, 0];
+  let e = Math.floor(Math.log10(Math.abs(n)));
+  let m = n / 10 ** e;
+  if (Math.abs(m) >= 10 - 1e-9) { m /= 10; e += 1; }
+  return [Number(m.toPrecision(12)), e];
 }
 
 /** Plain-text ratio for prose: "3:1". */

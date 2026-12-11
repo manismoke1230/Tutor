@@ -23,7 +23,7 @@ export const DEFAULT_SETTINGS: Settings = { voice: true, voiceName: 'glassy', mo
 const VOICES: readonly string[] = ['glassy', 'rounded', 'airy', 'buttery'];
 const MOTIONS: readonly string[] = ['system', 'reduced', 'full'];
 const STATUSES: readonly string[] = ['locked', 'ready', 'learning', 'confirming', 'solid'];
-const MODES: readonly string[] = ['lesson', 'practice', 'warmup', 'check', 'twin', 'review'];
+const MODES: readonly string[] = ['lesson', 'practice', 'warmup', 'check', 'twin', 'review', 'placement', 'faded', 'shop', 'aleks', 'mixed'];
 const SESSION_KINDS: readonly string[] = ['normal', 'short', 'bonus'];
 const KEY_RE = /^[A-Za-z0-9_\-.~:@+]{1,120}$/;
 const SEGMENT_RE = /^[A-Za-z0-9_\-.~:@+]+$/;
@@ -492,9 +492,12 @@ export class Model {
   }
 
   allSkills(): SkillState[] {
+    // Week 1 in teaching order, then later weeks by week number (the content registry has the real order).
     const order = (id: string) => {
       const i = WEEK1_SKILLS.indexOf(id as SkillId);
-      return i === -1 ? WEEK1_SKILLS.length : i;
+      if (i !== -1) return i;
+      const w = /^w(\d+)\./.exec(id);
+      return w ? Number(w[1]) * 100 : 100_000;
     };
     return [...this.skills.values()]
       .sort((a, b) => order(a.skillId) - order(b.skillId) || (a.skillId < b.skillId ? -1 : a.skillId > b.skillId ? 1 : 0))

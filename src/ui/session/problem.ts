@@ -188,7 +188,7 @@ export class ProblemView {
     let figure: HTMLElement | null = null;
     if (problem.figure) {
       this.figureHolder = h('div', { class: 'ss-pfig-art' });
-      figure = h('figure', { class: 'ss-pfig' }, this.figureHolder, h('figcaption', { class: 'label' }, figureCaption(problem.figure)));
+      figure = h('figure', { class: 'ss-pfig' }, this.figureHolder, h('figcaption', { class: 'label' }, problem.figureCaption ? `Fig. 1 · ${problem.figureCaption}` : figureCaption(problem.figure)));
     }
 
     const dock = h('div', { class: 'ss-dock', 'data-ss': 'dock' }, this.dockQ, this.field.el, this.result, this.actions);
@@ -305,7 +305,8 @@ export class ProblemView {
 
   private submit(raw: string): void {
     if (this.phase === 'done' || this.phase === 'revealed') return;
-    const p = parseAnswer(raw);
+    const spec = this.guided ? this.steps[this.stepIndex]?.answer ?? this.opts.problem.answer : this.opts.problem.answer;
+    const p = parseAnswer(raw, spec.kind);
     if (!p.ok) {
       // Not an attempt: say what to type, keep focus in the field.
       this.field.showError(p.error ?? HELP);

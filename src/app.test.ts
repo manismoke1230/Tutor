@@ -238,6 +238,8 @@ describe('startApp', () => {
       throw new Error('content is still loading');
     };
     const empty: ContentRegistry = {
+      weeks: [],
+      week: missing,
       skills: [],
       skill: missing,
       lessons: [],

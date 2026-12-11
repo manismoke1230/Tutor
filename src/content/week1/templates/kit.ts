@@ -7,14 +7,15 @@
  * ProblemTemplate (curated seeds 0–9, random seeds ≥ 10, contexts, ids).
  * ════════════════════════════════════════════════════════════════════════════ */
 import type {
-  AnswerSpec, ContextId, Diagnosis, FigureSpec, GuidedStep, Hints, MistakeTag, ParsedAnswer,
+  AnswerSpec, ContextId, Week1ContextId, Diagnosis, FigureSpec, GuidedStep, Hints, MistakeTag, ParsedAnswer,
   ProblemInstance, ProblemTemplate, SkillId, TML,
 } from '../../../types';
 import { checkAnswer, fmt, gcd, simplify, texNum } from '../../../engine/answer';
 import { createRng, type Rng } from '../../../engine/rng';
 
 export type { Rng };
-export type Ctx = ContextId;
+/** Week 1's settings. Later weeks pass their own context type to defineTemplate. */
+export type Ctx = Week1ContextId;
 
 /* ──────────────────────────────────────────────────────────────────────────
  * Numbers
@@ -516,6 +517,9 @@ export function step(id: string, prompt: TML, answer: AnswerSpec, why: TML, rule
 function formatHint(spec: AnswerSpec): string {
   if (spec.kind === 'fraction') return `Type a fraction with a slash, ${spec.placeholder ?? 'like 2/5'}.`;
   if (spec.kind === 'ratio') return `Type a ratio with a colon, ${spec.placeholder ?? 'like 3:1'}.`;
+  if (spec.kind === 'choice') return 'Pick one of the options.';
+  if (spec.kind === 'pair') return `Type both numbers in order, ${spec.placeholder ?? 'like (1, 2)'}.`;
+  if (spec.kind === 'set') return `Type each answer with a comma between, ${spec.placeholder ?? 'like -1, 2'}.`;
   return 'Type your answer as a number, using digits.';
 }
 
@@ -544,6 +548,8 @@ function guard(fn: (p: ParsedAnswer) => Diagnosis, spec: AnswerSpec): (p: Parsed
 /** What a template builds for one set of numbers in one context. */
 export interface Built {
   figure?: FigureSpec;
+  /** Plain-text figure caption without "Fig. 1 ·" (never the answer). */
+  figureCaption?: string;
   answer: AnswerSpec;
   steps: GuidedStep[];
   bigIdea: Hints['bigIdea'];
@@ -561,40 +567,42 @@ export interface Worked {
   check: TML;
 }
 
-export interface Curated<P> {
-  context: Ctx;
+export interface Curated<P, C extends ContextId = Ctx> {
+  context: C;
   params: P;
 }
 
-export interface TemplateDef<P> {
+export interface TemplateDef<P, C extends ContextId = Ctx> {
   id: string;
   skillId: SkillId;
-  contexts: Ctx[];
+  contexts: C[];
   targets: MistakeTag[];
   /** Seeds 0–9: hand-picked, friendly to trickier. */
-  curated: Curated<P>[];
+  curated: Curated<P, C>[];
   /** A random problem in the context. With `like`, keep its kind so a twin matches. */
-  random(rng: Rng, ctx: Ctx, like?: P): P;
+  random(rng: Rng, ctx: C, like?: P): P;
   /** Whether a curated problem's numbers are realistic in another context. */
-  fits(params: P, ctx: Ctx): boolean;
+  fits(params: P, ctx: C): boolean;
   /** The numbers that show in the prompt (a twin must differ). */
   key(params: P): string;
-  prompt(params: P, ctx: Ctx): TML;
-  work(params: P, ctx: Ctx): Worked;
-  build(params: P, ctx: Ctx): Built;
+  prompt(params: P, ctx: C): TML;
+  work(params: P, ctx: C): Worked;
+  build(params: P, ctx: C): Built;
+  /** ALEKS would show its calculator on this kind of problem. */
+  calculator?: boolean;
 }
 
-export interface DefinedTemplate<P> extends ProblemTemplate {
+export interface DefinedTemplate<P, C extends ContextId = Ctx> extends ProblemTemplate {
   /** The numbers and context generate() uses for a seed (for tests and tools). */
-  paramsFor(seed: number, context?: Ctx): { params: P; context: Ctx };
+  paramsFor(seed: number, context?: ContextId): { params: P; context: C };
 }
 
-export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
+export function defineTemplate<P, C extends ContextId = Ctx>(def: TemplateDef<P, C>): DefinedTemplate<P, C> {
   if (def.curated.length !== 10) throw new Error(`${def.id}: needs exactly 10 curated seeds`);
 
-  const paramsFor = (seed: number, context?: Ctx): { params: P; context: Ctx } => {
+  const paramsFor = (seed: number, context?: ContextId): { params: P; context: C } => {
     const s = seedIndex(seed);
-    const wanted = context !== undefined && def.contexts.includes(context) ? context : undefined;
+    const wanted = context !== undefined && (def.contexts as ContextId[]).includes(context) ? (context as C) : undefined;
     if (s < 10) {
       const c = def.curated[s];
       if (wanted !== undefined && wanted !== c.context && def.fits(c.params, wanted)) return { params: c.params, context: wanted };
@@ -607,11 +615,11 @@ export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
   /** The similar problem (hint rung 3): different numbers AND a different answer, or the hint
    *  would hand over the answer. Some settings always give the same answer (an engine's timing
    *  gears are always 2:1), so as a last resort the twin borrows another setting. */
-  const twinOf = (s: number, ctx: Ctx, params: P): { params: P; ctx: Ctx } => {
+  const twinOf = (s: number, ctx: C, params: P): { params: P; ctx: C } => {
     const rng = createRng(mixSeed(def.id, s, ctx, 'twin'));
     const key = def.key(params);
     const value = def.build(params, ctx).answer.value;
-    const fresh = (tw: P, c: Ctx) => def.key(tw) !== key && Math.abs(def.build(tw, c).answer.value - value) > 1e-9;
+    const fresh = (tw: P, c: C) => def.key(tw) !== key && Math.abs(def.build(tw, c).answer.value - value) > 1e-9;
     for (let i = 0; i < 40; i++) {
       const tw = def.random(rng, ctx, params);
       if (fresh(tw, ctx)) return { params: tw, ctx };
@@ -630,7 +638,7 @@ export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
     return { params: tw, ctx };
   };
 
-  const generate = (seed: number, context?: Ctx): ProblemInstance => {
+  const generate = (seed: number, context?: ContextId): ProblemInstance => {
     const { params, context: ctx } = paramsFor(seed, context);
     const b = def.build(params, ctx);
     const w = def.work(params, ctx);
@@ -654,10 +662,13 @@ export function defineTemplate<P>(def: TemplateDef<P>): DefinedTemplate<P> {
       diagnose: guard(b.diagnose, b.answer),
     };
     if (b.figure) inst.figure = b.figure;
+    if (b.figureCaption) inst.figureCaption = b.figureCaption;
     return inst;
   };
 
-  return { id: def.id, skillId: def.skillId, contexts: def.contexts, targets: def.targets, generate, paramsFor };
+  const out: DefinedTemplate<P, C> = { id: def.id, skillId: def.skillId, contexts: def.contexts, targets: def.targets, generate, paramsFor };
+  if (def.calculator) out.calculator = true;
+  return out;
 }
 
 /** The gear-pair figure for a skin. Chain drives (bike) are drawn still, since meshing
