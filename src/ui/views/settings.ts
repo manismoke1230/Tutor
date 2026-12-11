@@ -3,6 +3,7 @@ import type { AppContext, Settings, VoiceName } from '../../types';
 import { h } from '../dom';
 import * as motion from '../motion';
 import { installState, openInstalled, requestInstall } from '../../platform/desktop';
+import { inArtifact } from '../../platform/claude';
 import { arrive, titleBlock, viewBar } from './chrome';
 import { safe, syncInfo, syncState } from './derive';
 import { applyMotionPreference, shellOf } from './shell';
@@ -118,13 +119,48 @@ export function mount(ctx: AppContext, container: HTMLElement, _params: Record<s
   });
   updateSample();
 
+  // Outside Claude (the standalone site) the voices are the device's own: pick one by name.
+  const browserMode = !inArtifact() && voiceAvailable;
+  const voiceSelect = h('select', { class: 'set-select', 'aria-label': 'Voice' }) as HTMLSelectElement;
+  const shortName = (name: string) =>
+    name
+      .replace(/^Microsoft\s+/i, '')
+      .replace(/\s+Online\s*\(Natural\)/i, ' (Natural)')
+      .replace(/\s+-\s+English.*$/i, '')
+      .trim();
+  const fillVoices = () => {
+    const voices = safe(() => ctx.voice.browserVoices(), []);
+    const chosen = settings().browserVoice ?? '';
+    const best = voices[0];
+    const options = [
+      h('option', { value: '' }, best ? `Automatic · ${shortName(best.name)}, ${best.region}` : 'Automatic'),
+      ...voices.map((v) => h('option', { value: v.name }, `${shortName(v.name)} · ${v.region}`)),
+    ];
+    voiceSelect.replaceChildren(...options);
+    voiceSelect.value = voices.some((v) => v.name === chosen) ? chosen : '';
+  };
+  voiceSelect.addEventListener('change', () => {
+    ctx.voice.setBrowserVoice(voiceSelect.value || null);
+    // Hear it straight away (the change is a user gesture, so speech is allowed).
+    if (safe(() => ctx.voice.enabled(), false)) {
+      ctx.voice.stop();
+      void ctx.voice.speak(SAMPLE);
+    }
+  });
+  const offVoices = browserMode ? ctx.voice.onVoicesChanged(fillVoices) : () => undefined;
+  if (browserMode) fillVoices();
+
   const voiceSection = h(
     'section',
     { class: 'set-section', 'aria-labelledby': 'set-voice' },
     h('p', { class: 'label set-section-label', id: 'set-voice' }, 'Voice'),
     row('Read aloud', voiceAvailable ? 'Your lab partner speaks the briefing and hints. Every line also shows on screen.' : "Voice isn't available in this viewer. Every line still shows on screen.", voiceSwitch.el),
-    row('Voice style', null, null, 'set-row-stack'),
-    h('div', { class: 'set-style' }, style.el, sampleBtn),
+    ...(browserMode
+      ? [
+          row('Voice', 'The voices built into this device. Automatic picks a British voice when there is one.', null, 'set-row-stack'),
+          h('div', { class: 'set-style' }, voiceSelect, sampleBtn),
+        ]
+      : [row('Voice style', null, null, 'set-row-stack'), h('div', { class: 'set-style' }, style.el, sampleBtn)]),
   );
 
   /* ── Motion ─────────────────────────────────────────────────────────── */
@@ -361,6 +397,7 @@ export function mount(ctx: AppContext, container: HTMLElement, _params: Record<s
   return () => {
     disposed = true;
     off();
+    offVoices();
     root.remove();
   };
 }

@@ -39,30 +39,54 @@ function browserSpeech(): SpeechSynthesis | null {
   }
 }
 
-/** Higher is better: the natural-sounding system voices first. */
+const NOVELTY =
+  /\b(Albert|Bad News|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Bahh|Junior|Ralph|Fred|Kathy|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley)\b/i;
+const FEMALE =
+  /\b(Kate|Serena|Stephanie|Martha|Fiona|Moira|Tessa|Karen|Samantha|Ava|Allison|Zoe|Susan|Victoria|Hazel|Libby|Sonia|Maisie|Abbi|Bella|Hollie|Olivia|Mia|Aria|Jenny|Emma|Michelle|Natasha|Female)\b/i;
+const MALE = /\b(Daniel|Arthur|Oliver|George|Ryan|Thomas|Alfie|Elliot|Ethan|Noah|Tom|Evan|Nathan|Aaron|Alex|Rishi|Gordon|Lee|Guy|Andrew|Brian|Christopher|Eric|Roger|Male)\b/i;
+
+const isEnglish = (v: SpeechSynthesisVoice) => /^en([-_]|$)/i.test(v.lang);
+const isBritish = (v: SpeechSynthesisVoice) => /^en[-_]GB/i.test(v.lang) || /\bUK\b|British/i.test(v.name);
+
+/** Higher is better. The default is a British woman's voice (what Torque sounded like inside
+ *  Claude), then other natural English voices; novelty voices go last. */
 function voiceScore(v: SpeechSynthesisVoice): number {
   const name = v.name;
   let score = 0;
-  if (/premium|enhanced|neural|natural/i.test(name)) score += 40;
-  if (/^(Ava|Samantha|Allison|Zoe|Evan|Nathan|Tom|Daniel|Karen|Moira|Serena|Susan|Aaron)\b/.test(name)) score += 20;
-  if (/Google US English|Microsoft (Aria|Jenny|Guy|Andrew|Emma|Brian)/i.test(name)) score += 25;
-  if (/^en[-_]US$/i.test(v.lang)) score += 8;
-  else if (/^en[-_](GB|AU|IE|CA)$/i.test(v.lang)) score += 4;
+  if (isBritish(v)) score += 50;
+  if (FEMALE.test(name)) score += 40;
+  else if (MALE.test(name)) score -= 20;
+  if (/premium|enhanced|neural|natural/i.test(name)) score += 15;
+  if (/^Google/i.test(name)) score += 5;
+  if (/^en[-_](US|AU|IE|CA|NZ)/i.test(v.lang)) score += 4;
   if (v.localService) score += 2;
-  // Novelty voices.
-  if (/Albert|Bad News|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Bahh|Junior|Ralph|Fred|Kathy|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley/i.test(name)) score -= 100;
+  if (NOVELTY.test(name)) score -= 200;
   return score;
 }
 
-/** The browser voice for a voice style: the four styles map to the four best English voices. */
-export function pickBrowserVoice(voices: SpeechSynthesisVoice[], style: VoiceName): SpeechSynthesisVoice | null {
-  const english = voices.filter((v) => /^en([-_]|$)/i.test(v.lang));
-  if (!english.length) return null;
-  const ranked = [...english].sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
-  const top = ranked.filter((v) => voiceScore(v) > -50).slice(0, VOICE_NAMES.length);
-  const pool = top.length ? top : ranked;
-  const i = Math.max(0, VOICE_NAMES.indexOf(style));
-  return pool[i % pool.length] ?? null;
+/** English voices, the best default first. */
+export function rankBrowserVoices(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+  return voices.filter(isEnglish).sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
+
+/** The voice Robiel picked in Settings, if this device has it; otherwise the best default. */
+export function pickBrowserVoice(voices: SpeechSynthesisVoice[], preferred?: string): SpeechSynthesisVoice | null {
+  if (preferred) {
+    const exact = voices.find((v) => v.name === preferred);
+    if (exact) return exact;
+  }
+  return rankBrowserVoices(voices)[0] ?? null;
+}
+
+const REGIONS: Record<string, string> = {
+  GB: 'British', US: 'American', AU: 'Australian', IE: 'Irish', IN: 'Indian', ZA: 'South African', CA: 'Canadian', NZ: 'New Zealand', SG: 'Singaporean',
+};
+
+/** "British", "American"… from a language tag; Scottish voices say so. */
+export function voiceRegion(v: Pick<SpeechSynthesisVoice, 'lang' | 'name'>): string {
+  if (/scot/i.test(v.lang) || /Fiona/i.test(v.name)) return 'Scottish';
+  const m = /^en[-_]([A-Za-z]{2})/.exec(v.lang);
+  return (m && REGIONS[m[1].toUpperCase()]) || 'English';
 }
 
 export function createVoice(store: Store): Voice {
@@ -188,8 +212,7 @@ export function createVoice(store: Store): Voice {
         synth.cancel();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'en-US';
-        const style = settings().voiceName;
-        const voice = pickBrowserVoice(synth.getVoices(), VOICE_NAMES.includes(style) ? style : 'glassy');
+        const voice = pickBrowserVoice(synth.getVoices(), settings().browserVoice);
         if (voice) {
           u.voice = voice;
           u.lang = voice.lang;
@@ -265,6 +288,37 @@ export function createVoice(store: Store): Voice {
       }
     },
     stop,
+    browserVoices() {
+      const synth = artifact ? null : browserSpeech();
+      if (!synth) return [];
+      try {
+        return rankBrowserVoices(synth.getVoices()).map((v) => ({ name: v.name, region: voiceRegion(v) }));
+      } catch {
+        return [];
+      }
+    },
+    setBrowserVoice(name: string | null): void {
+      try {
+        const s = settings();
+        const next = name || undefined;
+        if (s.browserVoice !== next) store.setMeta({ settings: { ...s, browserVoice: next } });
+      } catch (err) {
+        console.warn('[torque] voice: could not save the voice', errorText(err));
+      }
+    },
+    onVoicesChanged(cb: () => void): () => void {
+      const synth = artifact ? null : browserSpeech();
+      if (!synth || typeof cb !== 'function' || typeof synth.addEventListener !== 'function') return () => {};
+      const fire = () => {
+        try {
+          cb();
+        } catch {
+          /* ignore */
+        }
+      };
+      synth.addEventListener('voiceschanged', fire);
+      return () => synth.removeEventListener('voiceschanged', fire);
+    },
     onState(cb: (s: VoiceState) => void): () => void {
       if (typeof cb !== 'function') return () => {};
       listeners.add(cb);

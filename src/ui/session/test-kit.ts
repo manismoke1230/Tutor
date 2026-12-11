@@ -53,6 +53,9 @@ export function createHarness(opts: { content?: ContentRegistry; voice?: boolean
       voiceOn = on;
     },
     setVoiceName: () => undefined,
+    browserVoices: () => [],
+    setBrowserVoice: () => undefined,
+    onVoicesChanged: () => () => undefined,
     speak: async (text) => {
       spoken.push(text);
     },

@@ -6,7 +6,7 @@ import { type FakeClaude, installFakeClaude } from '../platform/testing/fake-cla
 import { MemoryStorage } from '../data/local';
 import { openStore, type StoreHandle } from '../data/store';
 import type { Store } from '../types';
-import { createVoice, MAX_SPOKEN_CHARS, prepareSpokenText, TTS_WAIT_MS, pickBrowserVoice } from './voice';
+import { createVoice, MAX_SPOKEN_CHARS, prepareSpokenText, TTS_WAIT_MS, pickBrowserVoice, voiceRegion } from './voice';
 
 type StateEvent = { state: TtsState; reason?: string };
 
@@ -147,8 +147,8 @@ describe('outside an artifact (local dev)', () => {
     await voice.speak('  Read   this ');
     expect(synth.speak).toHaveBeenCalledTimes(1);
     expect(spoken[0]?.text).toBe('Read this');
-    expect(spoken[0]?.lang).toBe('en-US');
-    expect(spoken[0]?.voice?.name).toBe('Samantha');
+    expect(spoken[0]?.lang).toBe('en-GB'); // a British voice first, as inside Claude
+    expect(spoken[0]?.voice?.name).toBe('Remote English');
     expect(states).toEqual(['speaking', 'idle']);
   });
 
@@ -356,14 +356,22 @@ describe('inside an artifact', () => {
 
 describe('pickBrowserVoice', () => {
   const v = (name: string, lang = 'en-US', localService = true) => ({ name, lang, localService, default: false, voiceURI: name }) as SpeechSynthesisVoice;
-  it('prefers natural English voices and skips novelty ones', () => {
-    const voices = [v('Zarvox'), v('Fred'), v('Thomas', 'fr-FR'), v('Samantha'), v('Ava (Premium)'), v('Daniel', 'en-GB')];
-    expect(pickBrowserVoice(voices, 'glassy')?.name).toBe('Ava (Premium)');
-    expect(pickBrowserVoice(voices, 'rounded')?.name).toBe('Samantha');
-    expect(pickBrowserVoice(voices, 'airy')?.name).toBe('Daniel');
-    expect(pickBrowserVoice(voices, 'buttery')?.name).toBe('Ava (Premium)');
+  it("defaults to a British woman's voice, as inside Claude", () => {
+    const mac = [v('Zarvox'), v('Fred'), v('Samantha'), v('Daniel', 'en-GB'), v('Kate', 'en-GB'), v('Thomas', 'fr-FR')];
+    expect(pickBrowserVoice(mac)?.name).toBe('Kate');
+    const chrome = [v('Google US English', 'en-US', false), v('Google UK English Male', 'en-GB', false), v('Google UK English Female', 'en-GB', false)];
+    expect(pickBrowserVoice(chrome)?.name).toBe('Google UK English Female');
+    const edge = [v('Microsoft Ryan Online (Natural) - English (United Kingdom)', 'en-GB', false), v('Microsoft Sonia Online (Natural) - English (United Kingdom)', 'en-GB', false)];
+    expect(pickBrowserVoice(edge)?.name).toContain('Sonia');
   });
-  it('returns null with no English voice', () => {
-    expect(pickBrowserVoice([v('Thomas', 'fr-FR')], 'glassy')).toBeNull();
+  it('uses the chosen voice when this device has it, else falls back', () => {
+    const voices = [v('Samantha'), v('Serena (Premium)', 'en-GB')];
+    expect(pickBrowserVoice(voices, 'Samantha')?.name).toBe('Samantha');
+    expect(pickBrowserVoice(voices, 'Not here')?.name).toBe('Serena (Premium)');
+  });
+  it('returns null with no English voice, and names regions', () => {
+    expect(pickBrowserVoice([v('Thomas', 'fr-FR')])).toBeNull();
+    expect(voiceRegion(v('Kate', 'en-GB'))).toBe('British');
+    expect(voiceRegion(v('Karen', 'en-AU'))).toBe('Australian');
   });
 });

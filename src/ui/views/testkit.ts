@@ -155,6 +155,9 @@ export function createFakeVoice(store: Store, opts: { available?: boolean; laten
     enabled: () => store.getMeta().settings.voice,
     setEnabled: (on) => store.setMeta({ settings: { ...store.getMeta().settings, voice: on } }),
     setVoiceName: (name: VoiceName) => store.setMeta({ settings: { ...store.getMeta().settings, voiceName: name } }),
+    browserVoices: () => [],
+    setBrowserVoice: () => undefined,
+    onVoicesChanged: () => () => undefined,
     speak(text: string) {
       voice.spoken.push(text);
       if (!available || !voice.enabled() || !text) return Promise.resolve();

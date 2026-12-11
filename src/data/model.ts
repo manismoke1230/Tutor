@@ -99,6 +99,7 @@ export function sanitizeSettings(x: unknown, fallback: Settings = DEFAULT_SETTIN
     voice: typeof o.voice === 'boolean' ? o.voice : fallback.voice,
     voiceName: VOICES.includes(o.voiceName as string) ? (o.voiceName as VoiceName) : fallback.voiceName,
     motion: MOTIONS.includes(o.motion as string) ? (o.motion as Settings['motion']) : fallback.motion,
+    browserVoice: typeof o.browserVoice === 'string' && o.browserVoice.length > 0 && o.browserVoice.length <= 200 ? o.browserVoice : undefined,
   };
 }
 

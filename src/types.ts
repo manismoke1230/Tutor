@@ -388,7 +388,10 @@ export type VoiceName = 'glassy' | 'rounded' | 'airy' | 'buttery';
 
 export interface Settings {
   voice: boolean;
+  /** Claude's voice style (inside a Claude artifact). */
   voiceName: VoiceName;
+  /** A system voice by name (the standalone site); unset means the best British voice this device has. */
+  browserVoice?: string;
   /** 'system' follows prefers-reduced-motion. */
   motion: 'system' | 'reduced' | 'full';
 }
@@ -532,6 +535,18 @@ export interface Voice {
   stop(): void;
   /** 'speaking' | 'idle'. Returns unsubscribe. */
   onState(cb: (state: 'speaking' | 'idle') => void): () => void;
+  /** The device's English voices, best default first (outside Claude only; empty inside). */
+  browserVoices(): BrowserVoice[];
+  /** Pick a system voice by name (null: back to the automatic choice). */
+  setBrowserVoice(name: string | null): void;
+  /** Browsers load their voice list late: fires when it changes. Returns unsubscribe. */
+  onVoicesChanged(cb: () => void): () => void;
+}
+
+export interface BrowserVoice {
+  name: string;
+  /** "British", "American"… */
+  region: string;
 }
 
 export type ViewName = 'boot' | 'home' | 'session' | 'notebook' | 'library' | 'lab' | 'settings';

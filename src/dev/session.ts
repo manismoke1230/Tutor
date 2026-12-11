@@ -70,6 +70,9 @@ function silentVoice(): Voice {
       on = v;
     },
     setVoiceName: () => undefined,
+    browserVoices: () => [],
+    setBrowserVoice: () => undefined,
+    onVoicesChanged: () => () => undefined,
     speak: async (text: string) => {
       console.info('[voice]', text);
     },
