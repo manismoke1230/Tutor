@@ -8,7 +8,7 @@
  *   • Nothing here throws out of a public method or blocks the UI. */
 import type { DbApi, UserApi } from '../platform/api';
 import { capability, errorText, inArtifact } from '../platform/claude';
-import type { AttemptRecord, Meta, MistakeState, SessionRecord, SkillState, Store } from '../types';
+import type { AttemptRecord, ImportResult, Meta, MistakeState, SessionRecord, SkillState, Store } from '../types';
 import { browserStorage, LocalCache, type StorageLike, storageKey } from './local';
 import { stampAfter } from './merge';
 import { Model } from './model';
@@ -180,6 +180,49 @@ export function openStore(opts: StoreOptions, deps: StoreDeps): StoreHandle {
         console.warn('[torque] store: reset failed', errorText(err));
       }
       notify();
+    },
+
+    exportProgress: () =>
+      JSON.stringify({ app: 'torque', kind: 'progress', exportedAt: now().toISOString(), data: model.serialize() }),
+
+    importProgress: (text: string): ImportResult => {
+      const unreadable: ImportResult = {
+        ok: false,
+        changed: false,
+        message: "That file couldn't be read. Pick a progress file downloaded from Torque.",
+      };
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return unreadable;
+      }
+      const wrapped = typeof parsed === 'object' && parsed !== null && (parsed as { app?: unknown }).app === 'torque';
+      const raw = wrapped ? (parsed as { data?: unknown }).data : parsed;
+      try {
+        const other = new Model(now);
+        other.load(raw);
+        const ids = [...other.docIds('main'), ...other.docIds('day')];
+        const touched: string[] = [];
+        let found = 0;
+        for (const id of ids) {
+          const body = other.encode(id);
+          if (!body) continue;
+          found++;
+          // The same rules as a copy from another device: progress on either side is kept.
+          if (model.mergeRemote(body)) touched.push(id);
+        }
+        if (found === 0) return { ok: false, changed: false, message: 'That file has no Torque progress in it.' };
+        if (touched.length) {
+          save();
+          sync?.markDirty(touched);
+          notify();
+        }
+        return { ok: true, changed: touched.length > 0 };
+      } catch (err) {
+        console.warn('[torque] store: import failed', errorText(err));
+        return unreadable;
+      }
     },
   };
 

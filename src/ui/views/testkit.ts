@@ -114,6 +114,17 @@ export function createMemoryStore(seed: Seed = {}, clock: () => Date = () => new
       meta = { ...baseMeta(), settings: meta.settings };
       emit();
     },
+    exportProgress() {
+      return JSON.stringify({ app: 'torque', kind: 'progress', data: { meta, skills: [...skills.values()], mistakes: [...mistakes.values()] } });
+    },
+    importProgress(text: string) {
+      try {
+        JSON.parse(text);
+        return { ok: true, changed: false };
+      } catch {
+        return { ok: false, changed: false, message: "That file couldn't be read." };
+      }
+    },
   };
   return store;
 }

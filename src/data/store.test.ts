@@ -232,3 +232,31 @@ describe('reset and change events', () => {
     expect(cb).not.toHaveBeenCalled();
   });
 });
+
+describe('moving progress by file', () => {
+  it('merges a laptop file into a phone without losing either side', async () => {
+    const laptop = open().store;
+    const phone = open().store;
+    laptop.putSkill({ ...defaultSkillState('w1.fraction-of-turn', 'confirming', T0.toISOString()), soloCorrect: 3, attempts: 4 });
+    laptop.logAttempt(attempt(T0, { skillId: 'w1.fraction-of-turn' }));
+    vi.setSystemTime(new Date(T0.getTime() + 60_000));
+    phone.putSkill({ ...defaultSkillState('w1.fraction-of-turn', 'learning', new Date(T0.getTime() + 60_000).toISOString()), soloCorrect: 1, attempts: 2 });
+    phone.logAttempt(attempt(new Date(T0.getTime() + 60_000), { skillId: 'w1.fraction-of-turn', raw: '1/4' }));
+
+    const res = phone.importProgress(laptop.exportProgress());
+    expect(res).toEqual({ ok: true, changed: true });
+    const s = phone.getSkill('w1.fraction-of-turn');
+    expect(s.status).toBe('confirming');
+    expect(s.soloCorrect).toBe(3);
+    expect(phone.getDay('2026-12-10').attempts).toHaveLength(2);
+
+    // Loading the same file again changes nothing.
+    expect(phone.importProgress(laptop.exportProgress()).changed).toBe(false);
+  });
+
+  it('says so plainly when a file is not Torque progress', () => {
+    const { store } = open();
+    expect(store.importProgress('not json')).toMatchObject({ ok: false, changed: false });
+    expect(store.importProgress('{"hello":1}')).toMatchObject({ ok: false, message: 'That file has no Torque progress in it.' });
+  });
+});

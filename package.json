@@ -10,7 +10,8 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run && vite build"
+    "check": "tsc --noEmit && vitest run && vite build",
+    "build:standalone": "vite build --mode standalone && node scripts/inline-standalone.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.0",

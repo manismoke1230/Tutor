@@ -6,7 +6,7 @@ import { type FakeClaude, installFakeClaude } from '../platform/testing/fake-cla
 import { MemoryStorage } from '../data/local';
 import { openStore, type StoreHandle } from '../data/store';
 import type { Store } from '../types';
-import { createVoice, MAX_SPOKEN_CHARS, prepareSpokenText, TTS_WAIT_MS } from './voice';
+import { createVoice, MAX_SPOKEN_CHARS, prepareSpokenText, TTS_WAIT_MS, pickBrowserVoice } from './voice';
 
 type StateEvent = { state: TtsState; reason?: string };
 
@@ -351,5 +351,19 @@ describe('inside an artifact', () => {
     await expect(voice.speak('Hello')).resolves.toBeUndefined();
     expect(() => voice.setEnabled(true)).not.toThrow();
     expect(() => voice.setVoiceName('airy')).not.toThrow();
+  });
+});
+
+describe('pickBrowserVoice', () => {
+  const v = (name: string, lang = 'en-US', localService = true) => ({ name, lang, localService, default: false, voiceURI: name }) as SpeechSynthesisVoice;
+  it('prefers natural English voices and skips novelty ones', () => {
+    const voices = [v('Zarvox'), v('Fred'), v('Thomas', 'fr-FR'), v('Samantha'), v('Ava (Premium)'), v('Daniel', 'en-GB')];
+    expect(pickBrowserVoice(voices, 'glassy')?.name).toBe('Ava (Premium)');
+    expect(pickBrowserVoice(voices, 'rounded')?.name).toBe('Samantha');
+    expect(pickBrowserVoice(voices, 'airy')?.name).toBe('Daniel');
+    expect(pickBrowserVoice(voices, 'buttery')?.name).toBe('Ava (Premium)');
+  });
+  it('returns null with no English voice', () => {
+    expect(pickBrowserVoice([v('Thomas', 'fr-FR')], 'glassy')).toBeNull();
   });
 });

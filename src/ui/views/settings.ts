@@ -158,6 +158,7 @@ export function mount(ctx: AppContext, container: HTMLElement, _params: Record<s
     syncHead.textContent = info.head;
     syncLine.textContent = info.line;
     syncDot.dataset.state = st;
+    moveRows.hidden = st !== 'local';
   };
   const syncSection = h(
     'section',
@@ -169,6 +170,57 @@ export function mount(ctx: AppContext, container: HTMLElement, _params: Record<s
       h('div', { class: 'set-row-text' }, h('p', { class: 'set-row-title set-sync-title' }, syncDot, syncHead), syncLine),
     ),
   );
+
+  /* ── Move progress by file (only without sync: the standalone site) ─── */
+
+  const moveStatus = h('p', { class: 'set-row-note', role: 'status' });
+  const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-hidden': 'true', tabindex: '-1' }) as HTMLInputElement;
+  const downloadBtn = h('button', { class: 'btn', type: 'button' }, 'Download');
+  const loadBtn = h('button', { class: 'btn', type: 'button' }, 'Load file');
+  motion.press(downloadBtn);
+  motion.press(loadBtn);
+  downloadBtn.addEventListener('click', () => {
+    try {
+      const blob = new Blob([ctx.store.exportProgress()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = h('a', { href: url, download: `torque-progress-${ctx.today()}.json`, hidden: true }) as HTMLAnchorElement;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      moveStatus.textContent = 'Saved a progress file. Load it in Torque on your other device.';
+    } catch {
+      moveStatus.textContent = "Couldn't make the file just now. Try again in a moment.";
+    }
+  });
+  loadBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    file
+      .text()
+      .then((text) => {
+        if (disposed) return;
+        const res = ctx.store.importProgress(text);
+        moveStatus.textContent = !res.ok
+          ? (res.message ?? "That file couldn't be read.")
+          : res.changed
+            ? 'Done. Progress from both devices is combined here now.'
+            : 'Nothing new in that file. You are already up to date.';
+      })
+      .catch(() => {
+        if (!disposed) moveStatus.textContent = "That file couldn't be read.";
+      });
+  });
+  const moveRows = h(
+    'div',
+    { class: 'set-move' },
+    row('Download progress', h('p', { class: 'set-row-note' }, 'Save everything you have done as a small file.'), downloadBtn),
+    row('Load progress', h('div', null, h('p', { class: 'set-row-note' }, 'Combine a file from your other device with this one. Nothing is lost.'), moveStatus), loadBtn),
+    fileInput,
+  );
+  syncSection.append(moveRows);
 
   /* ── Install (only when the desktop capability offers it) ───────────── */
 

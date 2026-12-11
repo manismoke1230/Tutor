@@ -39,6 +39,32 @@ function browserSpeech(): SpeechSynthesis | null {
   }
 }
 
+/** Higher is better: the natural-sounding system voices first. */
+function voiceScore(v: SpeechSynthesisVoice): number {
+  const name = v.name;
+  let score = 0;
+  if (/premium|enhanced|neural|natural/i.test(name)) score += 40;
+  if (/^(Ava|Samantha|Allison|Zoe|Evan|Nathan|Tom|Daniel|Karen|Moira|Serena|Susan|Aaron)\b/.test(name)) score += 20;
+  if (/Google US English|Microsoft (Aria|Jenny|Guy|Andrew|Emma|Brian)/i.test(name)) score += 25;
+  if (/^en[-_]US$/i.test(v.lang)) score += 8;
+  else if (/^en[-_](GB|AU|IE|CA)$/i.test(v.lang)) score += 4;
+  if (v.localService) score += 2;
+  // Novelty voices.
+  if (/Albert|Bad News|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Bahh|Junior|Ralph|Fred|Kathy|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley/i.test(name)) score -= 100;
+  return score;
+}
+
+/** The browser voice for a voice style: the four styles map to the four best English voices. */
+export function pickBrowserVoice(voices: SpeechSynthesisVoice[], style: VoiceName): SpeechSynthesisVoice | null {
+  const english = voices.filter((v) => /^en([-_]|$)/i.test(v.lang));
+  if (!english.length) return null;
+  const ranked = [...english].sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+  const top = ranked.filter((v) => voiceScore(v) > -50).slice(0, VOICE_NAMES.length);
+  const pool = top.length ? top : ranked;
+  const i = Math.max(0, VOICE_NAMES.indexOf(style));
+  return pool[i % pool.length] ?? null;
+}
+
 export function createVoice(store: Store): Voice {
   const artifact = inArtifact();
   let tts: TtsApi | null = null;
@@ -162,9 +188,12 @@ export function createVoice(store: Store): Voice {
         synth.cancel();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'en-US';
-        const voice = synth.getVoices().find((v) => /^en(-|_|$)/i.test(v.lang) && v.localService) ??
-          synth.getVoices().find((v) => /^en(-|_|$)/i.test(v.lang));
-        if (voice) u.voice = voice;
+        const style = settings().voiceName;
+        const voice = pickBrowserVoice(synth.getVoices(), VOICE_NAMES.includes(style) ? style : 'glassy');
+        if (voice) {
+          u.voice = voice;
+          u.lang = voice.lang;
+        }
         u.onstart = () => {
           if (!done) emit('speaking');
         };

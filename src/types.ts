@@ -505,6 +505,19 @@ export interface Store {
 
   /** Danger: wipe all progress (used by Settings → Reset, behind a typed confirmation). */
   resetAll(): Promise<void>;
+
+  /** All progress as a JSON text, for moving it to another browser or device by file. */
+  exportProgress(): string;
+  /** Merge a file made by exportProgress into this progress (never loses either side's progress). */
+  importProgress(text: string): ImportResult;
+}
+
+export interface ImportResult {
+  ok: boolean;
+  /** True when anything here changed. */
+  changed: boolean;
+  /** A plain sentence for the learner when ok is false. */
+  message?: string;
 }
 
 export interface Voice {

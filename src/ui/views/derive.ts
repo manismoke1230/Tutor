@@ -208,7 +208,12 @@ export function syncInfo(state: SyncState): { label: string; title: string; head
         line: "Everything is saved on this device and will sync when you're back online.",
       };
     default:
-      return { label: 'LOCAL', title: 'Saved on this device only', head: 'Saved on this device', line: 'Sync starts when Torque runs inside Claude.' };
+      return {
+        label: 'LOCAL',
+        title: 'Saved in this browser only',
+        head: 'Saved in this browser',
+        line: 'Progress stays in this browser on this device. To carry it to another device, download it below and load it there.',
+      };
   }
 }
 
