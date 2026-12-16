@@ -226,6 +226,79 @@
   min-height: 1px;
 }
 
+/* ── Weeks 2–12 figures (pixel-measured) ──────────────────── */
+
+/* Light grid of the coordinate plane. */
+.fig-ln--grid {
+  stroke: var(--ink-5);
+  stroke-width: 1px;
+}
+
+/* Plotted curves and lines: a touch heavier than outlines. */
+.fig-ln--plot {
+  stroke-width: 1.5px;
+}
+
+/* Heavy runs: inequality rays, a vector, a rolled-out distance, a crank arm. */
+.fig-ln--ray {
+  stroke-width: 2.5px;
+}
+
+/* Black-filled shapes: open dots, label gaps in dimension lines, the piston. */
+.fig-hole {
+  fill: var(--bg);
+}
+
+.fig-hole:not(.fig-ln) {
+  stroke: none;
+}
+
+.fig-text--ink {
+  fill: var(--ink);
+}
+
+.fig-text--2 {
+  fill: var(--ink-2);
+}
+
+.fig-text--sm {
+  font-size: calc(var(--fig-fs) - 1px);
+}
+
+.fig-text--cell {
+  font-size: calc(var(--fig-fs) + 1px);
+  font-variant-numeric: tabular-nums;
+}
+
+.fig-text--head {
+  fill: var(--ink-3);
+  letter-spacing: 0.08em;
+}
+
+/* Loads on a balance pan: a little larger than labels. */
+.fig-text--load {
+  fill: var(--ink);
+  font-size: calc(var(--fig-fs) + 2px);
+  font-variant-numeric: tabular-nums;
+}
+
+.fig--small .fig-text--load {
+  font-size: calc(var(--fig-fs) + 1px);
+}
+
+/* A black outline behind text that sits over lines, so it stays legible. */
+.fig-text--halo {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+/* Superscript exponent (powers of ten). */
+.fig-sup {
+  font-size: 0.74em;
+}
+
 /* ── Gear lab ─────────────────────────────────────────────── */
 
 .fig--gear-lab {

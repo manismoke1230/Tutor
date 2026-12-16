@@ -68,7 +68,58 @@ const SPECS: FigureSpec[] = [
   { kind: 'split-bar', total: 300, parts: 3, take: 1, unit: 'RPM' },
   { kind: 'split-bar', total: 90, parts: 12, take: 7 },
   { kind: 'gear-lab', driverTeeth: 12, drivenTeeth: 24, driverRpm: 300, minTeeth: 8, maxTeeth: 48 },
+  ...NEW_SPECS(),
 ];
+
+/** Week 2–12 kinds, a few variants each. */
+function NEW_SPECS(): FigureSpec[] {
+  return [
+    { kind: 'fraction-bars', rows: [{ parts: 8, take: 3, label: '3/8' }, { parts: 16, take: 5, label: '5/16' }] },
+    { kind: 'fraction-bars', rows: [{ parts: 4, take: 1 }] },
+    { kind: 'number-line', min: 0, max: 2, step: 0.25, den: 4, marks: [{ at: 0.75, label: 'A' }, { at: 1.5, label: 'B' }] },
+    { kind: 'number-line', min: -5, max: 5, step: 1, jumps: [{ from: -3, to: 2, label: '+5' }, { from: 2, to: 4, label: '+2' }], marks: [{ at: -3, label: 'start' }] },
+    { kind: 'number-line', min: -2, max: 6, step: 1, ray: { from: 3, dir: 'left', closed: false } },
+    {
+      kind: 'coord-plane',
+      x: [-5, 5],
+      y: [-5, 5],
+      points: [{ x: 1, y: 3, label: 'A' }, { x: -2, y: -1, label: 'B', open: true }],
+      plots: [
+        { kind: 'line', m: 2, b: 1, label: 'y = 2x + 1' },
+        { kind: 'vline', x: -4, dashed: true },
+        { kind: 'segment', from: [-4, 4], to: [-1, 2] },
+        { kind: 'polyline', pts: [[0, -4], [2, -2], [4, -3]] },
+        { kind: 'quadratic', a: 0.5, b: 0, c: -3 },
+        { kind: 'exp', a: 1, base: 2, dashed: true },
+        { kind: 'shade', m: -1, b: 0, side: 'below' },
+      ],
+      slopeTriangle: { from: [0, 1], to: [1, 3] },
+    },
+    { kind: 'coord-plane', x: [0, 10], y: [0, 1000], grid: 100, axisLabels: ['hours', 'bacteria count'], plots: [{ kind: 'exp', a: 10, base: 1.6 }] },
+    { kind: 'right-triangle', a: '3 m', b: '4 m', c: '?', angle: { at: 'base', label: 'θ' } },
+    { kind: 'right-triangle', a: 'x', b: '2 ft', c: '10 ft', skin: 'ramp', shape: [6, 1] },
+    { kind: 'right-triangle', a: '6 ft', c: '20 ft', b: '?', skin: 'ladder', shape: [1, 3], angle: { at: 'top', label: '20°' } },
+    { kind: 'right-triangle', a: '30 cm', b: '40 cm', c: 'reach', skin: 'arm' },
+    { kind: 'circle', show: ['radius', 'diameter'], radiusLabel: '4 in' },
+    { kind: 'circle', show: ['circumference'], wheel: true },
+    { kind: 'circle', show: ['diameter'], diameterLabel: '26 in', roll: true, circumferenceLabel: '? in' },
+    { kind: 'cylinder', boreLabel: '86 mm', strokeLabel: '86 mm', volumeLabel: 'V = ?' },
+    { kind: 'unit-chain', start: '3 mi', steps: [{ factor: '5280 ft / 1 mi', to: '? ft' }] },
+    { kind: 'unit-chain', start: '60 mi/h', steps: [{ factor: '5280 ft / 1 mi', to: 'ft/h' }, { factor: '1 h / 3600 s', to: '? ft/s' }] },
+    { kind: 'balance', left: '2x + 3', right: '11', note: 'Both sides weigh the same.' },
+    { kind: 'vector', angleDeg: 30, magLabel: '120 N', xLabel: 'Fx = ?', yLabel: 'Fy' },
+    { kind: 'vector', angleDeg: 135, magLabel: '50 m/s', showComponents: false },
+    { kind: 'powers-of-ten', from: 0, to: 6, marks: [{ exp: 3, label: 'kilo' }, { exp: 3.5, label: 'engine RPM' }, { exp: 6, label: 'mega' }] },
+    { kind: 'powers-of-ten', from: -3, to: 3 },
+    { kind: 'table', head: ['x', 'y'], rows: [['0', '1'], ['1', '3'], ['2', '?']], highlight: 2 },
+    { kind: 'table', head: ['Gear', 'Teeth', 'RPM'], rows: [['motor', '12', '300'], ['wheel', '36', '?']] },
+    { kind: 'similar-triangles', small: ['3', '4', '5'], big: ['6', '?', '10'] },
+    { kind: 'crank', angleDeg: 40, radiusLabel: 'r = 5 cm', heightLabel: 'h', animate: true },
+    { kind: 'crank', angleDeg: 200 },
+    { kind: 'percent-bar', percent: 25, wholeLabel: '$80', partLabel: '?' },
+    { kind: 'percent-bar', percent: 100 },
+  ];
+}
 
 /** Every bit of text a reader (or a screen reader) could get from a figure. */
 function allText(el: Element): string {
@@ -146,7 +197,197 @@ describe('mountFigure: every kind, size and motion setting', () => {
   });
 });
 
+/** Any attribute value with NaN or Infinity in it (a broken coordinate). */
+function badAttrs(el: Element): string[] {
+  const out: string[] = [];
+  for (const n of [el, ...Array.from(el.querySelectorAll('*'))]) {
+    for (const a of Array.from(n.attributes)) if (/NaN|Infinity|undefined/.test(a.value)) out.push(`<${n.tagName} ${a.name}="${a.value}">`);
+  }
+  return out;
+}
+
+describe('week 2–12 figure kinds', () => {
+  it('render every variant with clean, finite attributes at every size', () => {
+    for (const spec of NEW_SPECS()) {
+      for (const size of SIZES) {
+        const fig = mountFigure(host, spec, { size, reducedMotion: true });
+        expect(fig.el.getAttribute('role')).toBe('img');
+        expect(badAttrs(fig.el)).toEqual([]);
+        fig.destroy();
+      }
+    }
+  });
+
+  const edge = [
+    { kind: 'fraction-bars', rows: [] },
+    { kind: 'fraction-bars', rows: [{ parts: 0, take: 9 }, { parts: 1e6, take: -1, label: 'x'.repeat(80) }, null] },
+    { kind: 'number-line', min: 5, max: 5, step: 0 },
+    { kind: 'number-line', min: 9, max: -3, step: -1 },
+    {
+      kind: 'number-line',
+      min: -1e9,
+      max: 1e9,
+      step: 1e-6,
+      den: 3,
+      marks: [{ at: Number.NaN }, { at: 1e12, label: 'far' }],
+      jumps: [{ from: 0, to: Number.POSITIVE_INFINITY }, { from: 0, to: 0 }],
+      ray: { from: Number.NaN, dir: 'left', closed: true },
+    },
+    { kind: 'number-line', min: 0, max: 1, step: 0.001, den: 1000, ray: { from: 5, dir: 'up', closed: false } },
+    { kind: 'coord-plane', x: [3, 3], y: [Number.NaN, 2] },
+    { kind: 'coord-plane', x: null, y: 'wide', axisLabels: [null, 'a very long vertical axis name that keeps going'] },
+    {
+      kind: 'coord-plane',
+      x: [-1e8, 1e8],
+      y: [0, 1e-9],
+      grid: -2,
+      plots: [
+        { kind: 'exp', a: 1, base: -2 },
+        { kind: 'exp', a: 1, base: 1e300 },
+        { kind: 'quadratic', a: 1e300, b: 0, c: 0 },
+        { kind: 'line', m: Number.POSITIVE_INFINITY, b: 0 },
+        { kind: 'polyline', pts: [[0, 0]] },
+        { kind: 'polyline', pts: [[0, 0], [Number.NaN, 1], [1e20, -1e20]] },
+        { kind: 'shade', m: 0, b: 1e12, side: 'above' },
+        { kind: 'shade', m: 0, b: 0, side: 'sideways' },
+        { kind: 'bogus' },
+        null,
+      ],
+      points: [{ x: Number.NaN, y: 0 }, { x: 1e12, y: 0 }],
+      slopeTriangle: { from: [0, 0], to: [0, 0] },
+    },
+    { kind: 'coord-plane', x: [0, 1], y: [0, 1], grid: 1e-9, slopeTriangle: { from: [1, 1], to: [0, 0], riseLabel: 'x'.repeat(90) } },
+    { kind: 'right-triangle', shape: [0, -3], angle: { at: 'middle', label: '' }, skin: 'boat' },
+    { kind: 'right-triangle', shape: [1e9, 1], a: 'a'.repeat(60), c: 'c'.repeat(60), skin: 'ladder', angle: { at: 'top', label: 'θ' } },
+    { kind: 'right-triangle', shape: [1, 1e9], skin: 'arm', angle: { at: 'base', label: '89.9°' } },
+    { kind: 'right-triangle', shape: 'tall', skin: 'ramp' },
+    { kind: 'circle', show: [] },
+    { kind: 'circle', show: null, wheel: true },
+    { kind: 'circle', show: ['radius', 'diameter', 'circumference'], roll: true, radiusLabel: 'r'.repeat(70), circumferenceLabel: 'x'.repeat(100) },
+    { kind: 'cylinder', boreLabel: '', strokeLabel: '' },
+    { kind: 'cylinder', boreLabel: 'b'.repeat(90), strokeLabel: 's'.repeat(90), volumeLabel: 'v'.repeat(90) },
+    { kind: 'unit-chain', start: '', steps: [] },
+    { kind: 'unit-chain', start: 'a'.repeat(50), steps: Array.from({ length: 20 }, () => ({ factor: 'b'.repeat(60), to: 'c'.repeat(60) })) },
+    { kind: 'unit-chain', start: 3, steps: [null, { factor: 7 }] },
+    { kind: 'balance', left: '', right: '' },
+    { kind: 'balance', left: 'x '.repeat(60), right: 'y'.repeat(120), note: 'n '.repeat(200) },
+    { kind: 'vector', angleDeg: Number.NaN },
+    { kind: 'vector', angleDeg: -1e9, showComponents: false },
+    { kind: 'vector', angleDeg: 90, magLabel: 'm', xLabel: 'x', yLabel: 'y' },
+    { kind: 'vector', angleDeg: 0, magLabel: 'm', xLabel: 'x', yLabel: 'y' },
+    { kind: 'powers-of-ten', from: 9, to: 9 },
+    { kind: 'powers-of-ten', from: -1e9, to: 1e9, marks: [{ exp: Number.NaN, label: 'x' }, { exp: 3, label: '' }, { exp: 4, label: 'z'.repeat(200) }] },
+    { kind: 'powers-of-ten', from: 0, to: 3, marks: Array.from({ length: 30 }, (_, i) => ({ exp: 1 + i / 100, label: `mark ${i}` })) },
+    { kind: 'table', head: [], rows: [] },
+    { kind: 'table', head: null, rows: [['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], 'row', [null, 4]], highlight: 99 },
+    { kind: 'table', head: ['h'.repeat(80), 'k'], rows: [['v '.repeat(80), '1']], highlight: 0 },
+    { kind: 'similar-triangles', small: [], big: null },
+    { kind: 'crank', angleDeg: Number.POSITIVE_INFINITY, animate: true },
+    { kind: 'crank', angleDeg: 90, radiusLabel: 'r'.repeat(80), heightLabel: 'h'.repeat(80) },
+    { kind: 'crank', angleDeg: 0, heightLabel: 'h' },
+    { kind: 'percent-bar', percent: -40 },
+    { kind: 'percent-bar', percent: 1e9, wholeLabel: 'w'.repeat(200), partLabel: 'p'.repeat(200) },
+    { kind: 'percent-bar', percent: Number.NaN },
+  ] as unknown as FigureSpec[];
+
+  it('never throw on bad or extreme values, and keep every attribute finite', () => {
+    for (const spec of edge) {
+      for (const reducedMotion of [true, false]) {
+        let fig: ReturnType<typeof mountFigure> | null = null;
+        expect(() => (fig = mountFigure(host, spec, { reducedMotion, size: reducedMotion ? 'small' : 'inline' }))).not.toThrow();
+        const handle = fig as unknown as ReturnType<typeof mountFigure>;
+        expect(handle.el.isConnected).toBe(true);
+        expect(handle.el.classList.contains('fig--empty')).toBe(false);
+        expect(handle.el.getAttribute('aria-label')?.length ?? 0).toBeGreaterThan(10);
+        expect(handle.el.querySelector('svg')).not.toBeNull();
+        expect(badAttrs(handle.el)).toEqual([]);
+        handle.destroy();
+        expect(host.children).toHaveLength(0);
+      }
+    }
+    expect(FakeObserver.live.size).toBe(0);
+  });
+
+  it('keep labels inside the figure width', () => {
+    const widths = [390, 680];
+    for (const width of widths) {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+        () => ({ width, height: 300, top: 0, left: 0, right: width, bottom: 300, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect,
+      );
+      for (const spec of NEW_SPECS()) {
+        const fig = mountFigure(host, spec, { reducedMotion: true });
+        const svg = fig.el.querySelector('svg') as SVGSVGElement;
+        expect(svg.getAttribute('width')).toBe(String(width));
+        // Every element sits in one translated scene group; text anchors stay within the width.
+        const scene = svg.querySelector('.fig-scene');
+        const tx = scene ? Number(/translate\(([-\d.]+)/.exec(scene.getAttribute('transform') ?? '')?.[1] ?? 0) : 0;
+        for (const t of Array.from(svg.querySelectorAll('text'))) {
+          const x = Number(t.getAttribute('x')) + tx;
+          expect(x, `${spec.kind} text "${t.textContent}" at ${x} in ${width}`).toBeGreaterThanOrEqual(-0.5);
+          expect(x).toBeLessThanOrEqual(width + 0.5);
+        }
+        fig.destroy();
+      }
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('a turning crank sleeps under reduced motion and stops when destroyed', async () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame');
+    const still = mountFigure(host, { kind: 'crank', angleDeg: 30, animate: true }, { reducedMotion: true, drawIn: false });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(raf).not.toHaveBeenCalled();
+    still.destroy();
+    const turning = mountFigure(host, { kind: 'crank', angleDeg: 30, animate: true }, { reducedMotion: false, drawIn: false });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(raf.mock.calls.length).toBeGreaterThan(0);
+    turning.destroy();
+    const after = raf.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(raf.mock.calls.length).toBe(after);
+  });
+
+  it('table lists its cells for screen readers and marks the highlighted row', () => {
+    const fig = mountFigure(host, { kind: 'table', head: ['x', 'y'], rows: [['0', '1'], ['1', '3'], ['2', '?']], highlight: 2 }, { reducedMotion: true });
+    const aria = fig.el.getAttribute('aria-label') ?? '';
+    expect(aria).toContain('Row 3: 2, ?');
+    expect(aria).toContain('Row 3 is highlighted');
+    expect(fig.el.querySelectorAll('.fig-area')).toHaveLength(1);
+    fig.destroy();
+  });
+});
+
 describe('problem figures never show a computed answer', () => {
+  it('week 2–12 figures print only the labels their spec gives', () => {
+    const cases: [FigureSpec, RegExp][] = [
+      // 25% of $80 is 20: neither the percent nor the part is printed.
+      [{ kind: 'percent-bar', percent: 25, wholeLabel: '$80', partLabel: '?' }, /25|20(?!\d)/],
+      // 3/8 + 5/16 = 11/16; 3/8 = 6/16.
+      [{ kind: 'fraction-bars', rows: [{ parts: 8, take: 3 }, { parts: 16, take: 5 }] }, /11|6\/16|\d\s*\/\s*\d/],
+      // −3 + 5 = 2 lands on a tick, but the jump carries no sum.
+      [{ kind: 'number-line', min: -5, max: 5, step: 1, jumps: [{ from: -3, to: 2 }] }, /\+|=/],
+      // Slope 2, intercept 1: no equation or slope printed.
+      [{ kind: 'coord-plane', x: [-5, 5], y: [-5, 5], plots: [{ kind: 'line', m: 2, b: 1 }], slopeTriangle: { from: [0, 1], to: [1, 3] } }, /=|slope of|2x/],
+      // 3-4-5 triangle: the hypotenuse stays "?".
+      [{ kind: 'right-triangle', a: '3', b: '4', c: '?' }, /5/],
+      // Radius 4: no diameter, circumference or π value.
+      [{ kind: 'circle', show: ['radius', 'diameter', 'circumference'], radiusLabel: '4 in' }, /8|25|12\.5|π/],
+      [{ kind: 'circle', show: ['diameter'], diameterLabel: '26 in', roll: true }, /81|\d+\.\d/],
+      // 120 N at 30°: no component values.
+      [{ kind: 'vector', angleDeg: 30, magLabel: '120 N', xLabel: 'Fx = ?', yLabel: 'Fy' }, /103|104|60|30/],
+      [{ kind: 'unit-chain', start: '3 mi', steps: [{ factor: '5280 ft / 1 mi', to: '? ft' }] }, /15840|15,840/],
+      [{ kind: 'similar-triangles', small: ['3', '4', '5'], big: ['6', '?', '10'] }, /8/],
+      [{ kind: 'crank', angleDeg: 30, radiusLabel: 'r = 5 cm', heightLabel: 'h' }, /2\.5|30/],
+      [{ kind: 'balance', left: '2x + 3', right: '11' }, /x = 4|(^|[^\d])4([^\d]|$)/],
+      [{ kind: 'cylinder', boreLabel: '8 cm', strokeLabel: '10 cm', volumeLabel: 'V = ?' }, /502|160|π/],
+    ];
+    for (const [spec, answer] of cases) {
+      const fig = mountFigure(host, spec, { reducedMotion: true });
+      expect(allText(fig.el), spec.kind).not.toMatch(answer);
+      fig.destroy();
+    }
+  });
+
   const pairs: [number, number, number][] = [
     [12, 36, 300],
     [10, 25, 200],

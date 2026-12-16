@@ -2,7 +2,9 @@
  * Visualisation API (stable contract). Owned by the viz workstream.
  *
  *   mountFigure    every FigureSpec kind as a thin white SVG line drawing that
- *                  draws itself in (gear-lab is the one interactive figure)
+ *                  draws itself in (gear-lab is the one interactive figure).
+ *                  Week 2–12 kinds live in figures/{scales,plane,geometry,
+ *                  machines,charts}.ts on the pixel-measured base in figures/px.ts.
  *   mountGearHero  the three.js wireframe gear pair (lazy chunk, SVG fallback)
  *   mountHudRings  the boot HUD bezel around the hero
  *
@@ -15,6 +17,11 @@ import { mountGearRow } from './figures/gears';
 import { mountFractionTurn } from './figures/fraction-turn';
 import { mountRatioBars, mountSplitBar } from './figures/bars';
 import { mountGearLab } from './figures/gear-lab';
+import { mountFractionBars, mountNumberLine, mountPercentBar, mountPowersOfTen } from './figures/scales';
+import { mountCoordPlane } from './figures/plane';
+import { mountCircle, mountRightTriangle, mountSimilarTriangles, mountVector } from './figures/geometry';
+import { mountBalance, mountCrank, mountCylinder } from './figures/machines';
+import { mountTable, mountUnitChain } from './figures/charts';
 import { mountHud } from './hud';
 import { mountHero } from './hero';
 
@@ -76,8 +83,40 @@ export function mountFigure(container: HTMLElement, spec: FigureSpec, _opts: Fig
         return mountSplitBar(container, spec, opts);
       case 'gear-lab':
         return mountGearLab(container, spec, opts);
-      default:
+      case 'fraction-bars':
+        return mountFractionBars(container, spec, opts);
+      case 'number-line':
+        return mountNumberLine(container, spec, opts);
+      case 'coord-plane':
+        return mountCoordPlane(container, spec, opts);
+      case 'right-triangle':
+        return mountRightTriangle(container, spec, opts);
+      case 'circle':
+        return mountCircle(container, spec, opts);
+      case 'cylinder':
+        return mountCylinder(container, spec, opts);
+      case 'unit-chain':
+        return mountUnitChain(container, spec, opts);
+      case 'balance':
+        return mountBalance(container, spec, opts);
+      case 'vector':
+        return mountVector(container, spec, opts);
+      case 'powers-of-ten':
+        return mountPowersOfTen(container, spec, opts);
+      case 'table':
+        return mountTable(container, spec, opts);
+      case 'similar-triangles':
+        return mountSimilarTriangles(container, spec, opts);
+      case 'crank':
+        return mountCrank(container, spec, opts);
+      case 'percent-bar':
+        return mountPercentBar(container, spec, opts);
+      default: {
+        // Every kind is covered above; an unknown one (old saved data) draws nothing.
+        const unknown: never = spec;
+        void unknown;
         return emptyFigure(container, 'Figure');
+      }
     }
   } catch {
     return emptyFigure(container, 'Figure unavailable');

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Torque · figures gallery</title>
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:,">
+<style>
+  /* Dev gallery chrome only (not shipped). */
+  .fg { padding: calc(28px + env(safe-area-inset-top)) max(4vw, 20px) 64px; max-width: 1240px; margin: 0 auto; }
+  .fg-head { display: grid; gap: 14px; margin-bottom: 36px; }
+  .fg-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 12px/1.4 var(--font-mono); letter-spacing: .04em; }
+  .fg-nav a { color: var(--ink-3); text-decoration: none; }
+  .fg-nav a[aria-current] { color: var(--ink); }
+  .fg-kind { margin-bottom: 64px; }
+  .fg-kind > h2 { font: 12px var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--ink-4); }
+  .fg-grid { display: grid; gap: 44px 44px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+  .fg-spec { min-width: 0; }
+  .fg-tag { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .fg-tag button { all: unset; cursor: pointer; color: var(--ink-3); font: 12px var(--font-mono); }
+  .fg-cap { margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="figures"></div>
+<script type="module" src="/src/dev/figures.ts"></script>
+</body>
+</html>

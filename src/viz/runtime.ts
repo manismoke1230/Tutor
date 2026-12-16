@@ -123,7 +123,12 @@ export class DrawIn {
 
   /** Trace a stroke from start to end. */
   stroke(el: SVGGeometryElement | null | undefined, delay: number, duration = 700, easing?: string): this {
-    if (el) this.steps.push({ kind: 'stroke', el, delay, duration, easing });
+    if (!el) return this;
+    // A dash-offset reveal would hide a dashed or chain line's own pattern
+    // while it draws: those fade in over the same span instead.
+    const cl = el.classList;
+    if (cl && (cl.contains('fig-dash') || cl.contains('fig-chain'))) this.steps.push({ kind: 'fade', el, delay, duration: Math.min(duration, 520) });
+    else this.steps.push({ kind: 'stroke', el, delay, duration, easing });
     return this;
   }
 

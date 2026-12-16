@@ -1,72 +1,17 @@
 /* ratio-bars and split-bar. Drawn in a pixel-measured SVG (1 unit = 1 px,
  * re-rendered when the width changes) so text stays a fixed size and hatching
  * stays at 45° at every width. */
-import { h, s } from '../../ui/dom';
+import { s } from '../../ui/dom';
 import type { FigureHandle, FigureOptions } from '../index';
-import { DrawIn, isReduced, nextId, watchSize } from '../runtime';
-import { arrowHeadD, group, line, num, path, rect, type FigureSize } from '../svg';
+import { nextId } from '../runtime';
+import { arrowHeadD, group, line, num, path, rect } from '../svg';
 import { fmtNumber } from './gears';
-
-interface Ctx {
-  svg: SVGSVGElement;
-  w: number;
-  size: FigureSize;
-  draw: DrawIn;
-  fs: number;
-}
-
-function fontSize(size: FigureSize): number {
-  return size === 'small' ? 11 : size === 'hero' ? 13 : 12;
-}
+import { mountMeasured } from './px';
 
 function text(x: number, y: number, str: string, cls: string, anchor: 'start' | 'middle' | 'end' = 'start'): SVGTextElement {
   const t = s('text', { x: num(x), y: num(y), class: cls, 'text-anchor': anchor });
   t.textContent = str;
   return t;
-}
-
-/** Shared shell: measure, render, re-render on resize, draw in once. */
-function mountMeasured(
-  container: HTMLElement,
-  kind: string,
-  opts: FigureOptions,
-  label: string,
-  render: (c: Ctx) => number,
-): FigureHandle {
-  const size = opts.size ?? 'inline';
-  const rm = isReduced(opts.reducedMotion);
-  const svg = s('svg', { class: 'fig-svg-px', 'aria-hidden': 'true', focusable: 'false' });
-  const root = h('div', { class: `fig fig--${kind} fig--${size}`, role: 'img', 'aria-label': label }, svg);
-  const draw = new DrawIn(svg);
-  let width = 0;
-  const build = (w: number) => {
-    width = w;
-    draw.clear();
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
-    const H = Math.ceil(render({ svg, w, size, draw, fs: fontSize(size) }));
-    svg.setAttribute('viewBox', `0 0 ${num(w)} ${H}`);
-    svg.setAttribute('width', num(w));
-    svg.setAttribute('height', String(H));
-  };
-  container.append(root);
-  const measured = root.getBoundingClientRect?.().width ?? 0;
-  build(measured > 40 ? Math.floor(measured) : size === 'small' ? 320 : 560);
-  if (opts.drawIn !== false && !rm) void draw.play();
-  const unwatch = watchSize(root, (w) => {
-    const next = Math.floor(w);
-    if (next > 40 && Math.abs(next - width) >= 1) build(next);
-  });
-  return {
-    el: root,
-    replay() {
-      if (!isReduced(opts.reducedMotion)) void draw.play();
-    },
-    destroy() {
-      unwatch();
-      draw.cancel();
-      root.remove();
-    },
-  };
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
