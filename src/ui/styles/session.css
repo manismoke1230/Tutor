@@ -1949,3 +1949,8 @@ html:has(.ss-lesson > .ss-foot:not([hidden])) {
   .ss-shop-row { grid-template-columns: 56px 1fr; }
   .ss-shop-line { grid-column: 2; }
 }
+
+/* Faded worked examples: the steps worked for you sit back a little. */
+.ss-step.is-worked .ss-step-n,
+.ss-step.is-worked .ss-step-raw { opacity: 0.6; }
+.ss-step.is-worked .ss-check { opacity: 0.45; }

@@ -498,4 +498,28 @@ describe('session flows', () => {
     click(hx.host, 'sure');
     expect(attempts()[0]).toMatchObject({ skillId: 'w2.compare-fractions', correct: true, confidence: 'sure' });
   });
+
+  it('a faded worked example: the first steps come worked out, the rest are yours, and a clean finish fades one more', async () => {
+    hx.dispose();
+    hx = createHarness({ content: realContent });
+    hx.seed(SKILL, { status: 'learning', lessonDone: true, fade: 2 });
+    unmount = runFlow(hx.ctx, hx.host, { kind: 'bonus', items: [{ kind: 'practice', title: 'Practice', minutes: 40, skillId: SKILL, maxProblems: 2 }] });
+    await flush();
+    const p = problem();
+    const shown = Math.min(2, p.steps.length - 1);
+    expect(shown).toBeGreaterThan(0);
+    expect(q(hx.host, 'problem-header')?.textContent).toContain('Worked start');
+    expect(hx.host.querySelectorAll('[data-ss="worked-step"]')).toHaveLength(shown);
+    for (let i = shown; i < p.steps.length; i++) {
+      hx.clock.advance(5_000);
+      submit(hx.host, canonicalRaw(p.steps[i].answer), { confidence: 'none' });
+    }
+    expect(q(hx.host, 'verdict')?.textContent).toBe('Right.');
+    expect(attempts()[0]).toMatchObject({ mode: 'faded', correct: true, guided: true });
+    click(hx.host, 'next');
+    await flush();
+    expect(hx.store.getSkill(SKILL).fade).toBe(1);
+    // Faded answers are scaffolded: they never build the solo streak.
+    expect(hx.store.getSkill(SKILL).soloStreak).toBe(0);
+  });
 });

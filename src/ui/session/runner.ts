@@ -3,7 +3,7 @@
  * then the debrief. Owns the frame, the screen stack (refreshers push over
  * the problem they interrupt), the keyboard and the phone keyboard inset. */
 import type { AppContext, MasteryEvent, PlanItem, ProblemInstance, ReviewItem, SkillDef, SkillId, SkillState, TodayPlan } from '../../types';
-import { markLessonDone, markLessonStarted } from '../../engine/mastery';
+import { markLessonDone, markLessonStarted, recordFade } from '../../engine/mastery';
 import { pickPracticeTemplate } from '../../engine/scheduler';
 import { sessionSummary } from '../../engine/stats';
 import { addDays, parseLocalDate, shortDateLabel } from '../../engine/dates';
@@ -61,6 +61,8 @@ interface ProblemConfig {
   hints: boolean;
   allowWalk: boolean;
   review?: ReviewItem;
+  /** Faded worked example: steps shown worked out. */
+  fade?: number;
   readout: boolean;
   nextLabel: string;
   wrapUp?: () => void;
@@ -392,6 +394,7 @@ export class Runner {
       hints: cfg.hints,
       allowWalk: cfg.allowWalk,
       review: cfg.review,
+      fade: cfg.fade,
       readout: cfg.readout,
       nextLabel: cfg.nextLabel,
       wide: true,
@@ -702,15 +705,20 @@ export class Runner {
       const elapsed = this.env.nowMs() - startedMs;
       const byCount = Number.isFinite(max) ? (count - 1) / max : 0;
       this.progress(Math.min(0.95, Math.max(byCount, elapsed / (minutes * 60_000))));
+      // Faded worked examples: right after the lesson, the first steps come worked out.
+      const fade = store.getSkill(id).fade ?? 0;
+      const faded = fade > 0 && problem.steps.length > 1;
       this.showProblem(problem, {
-        mode: 'practice',
-        header: `${def.plate} · Problem ${count} · ${contextLabel(problem.context)}`,
+        mode: faded ? 'faded' : 'practice',
+        fade: faded ? fade : undefined,
+        header: `${def.plate} · Problem ${count}${faded ? ' · Worked start' : ''} · ${contextLabel(problem.context)}`,
         hints: true,
-        allowWalk: true,
-        readout: true,
+        allowWalk: !faded,
+        readout: !faded,
         nextLabel: 'Next problem',
         wrapUp: () => close('wrap'),
         onFinish: (r) => {
+          if (faded) store.putSkill(recordFade(store.getSkill(id), !!r.fadeCleared, this.env.nowISO()));
           const end = practiceEnd({ events: r.events, count, max, elapsedMs: this.env.nowMs() - startedMs, minutes });
           if (end) close(end, r);
           else next();

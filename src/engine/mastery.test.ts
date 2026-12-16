@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttemptRecord, LocalDate, MasteryEvent, SkillDef, SkillState, SkillStatus } from '../types';
 import {
-  defaultSkillState, isSolo, markLessonDone, markLessonStarted, recordAttempt, recordHintOpened, recordMistake,
+  defaultSkillState, FADE_START, isSolo, markLessonDone, markLessonStarted, recordAttempt, recordFade, recordHintOpened, recordMistake,
   recordMistakeReview, refreshUnlocks, stepBackTarget,
 } from './mastery';
 import {
@@ -540,5 +540,24 @@ describe('defaultSkillState / stepBackTarget', () => {
   it('names the first prereq, or null for a root skill', () => {
     expect(stepBackTarget(skillById(SPEED))).toBe(RATIO);
     expect(stepBackTarget(skillById(FOT))).toBeNull();
+  });
+});
+
+describe('faded worked examples', () => {
+  it('a fresh lesson starts the skill with worked steps; practiced or placed skills skip it', () => {
+    expect(markLessonDone(mkState(SIMP, { status: 'ready' }), NOW).fade).toBe(FADE_START);
+    expect(markLessonDone(mkState(SIMP, { status: 'learning', attempts: 4 }), NOW).fade).toBeUndefined();
+    expect(markLessonDone(mkState(SIMP, { status: 'confirming' }), NOW).fade).toBeUndefined();
+    expect(markLessonDone(mkState(SIMP, { status: 'learning', lessonDone: true, fade: 1 }), NOW).fade).toBe(1);
+  });
+
+  it('a clean finish shows one fewer step next time, down to the whole problem', () => {
+    const s2 = mkState(SIMP, { status: 'learning', lessonDone: true, fade: 2 });
+    const s1 = recordFade(s2, true, NOW);
+    expect(s1.fade).toBe(1);
+    expect(recordFade(s1, true, NOW).fade).toBe(0);
+    expect(recordFade(s2, false, NOW)).toBe(s2);
+    const s0 = mkState(SIMP, { status: 'learning', lessonDone: true, fade: 0 });
+    expect(recordFade(s0, true, NOW)).toBe(s0);
   });
 });

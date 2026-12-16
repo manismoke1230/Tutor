@@ -1,5 +1,5 @@
 /* Small helpers shared by the session views. */
-import type { ContextId, FigureSpec } from '../../types';
+import type { AnswerSpec, ContextId, FigureSpec } from '../../types';
 import { h, s } from '../dom';
 import * as motion from '../motion';
 import { mountFigure, type FigureHandle, type FigureOptions } from '../../viz';
@@ -169,5 +169,23 @@ export function guard<T>(fn: () => T, fallback: T, what: string): T {
   } catch (err) {
     console.warn(`[session] ${what} failed`, err);
     return fallback;
+  }
+}
+
+/** An answer written the way the student would type it: "3/8", "2:1", "(2, 5)", or a choice's text. */
+export function answerText(a: AnswerSpec): string {
+  switch (a.kind) {
+    case 'fraction':
+      return a.num !== undefined && a.den !== undefined ? `${a.num}/${a.den}` : String(a.value);
+    case 'ratio':
+      return a.a !== undefined && a.b !== undefined ? `${a.a}:${a.b}` : String(a.value);
+    case 'choice':
+      return a.choices?.[a.value] ?? String(a.value);
+    case 'pair':
+      return `(${a.x}, ${a.y})`;
+    case 'set':
+      return (a.values ?? [a.value]).join(', ');
+    default:
+      return String(a.value);
   }
 }
