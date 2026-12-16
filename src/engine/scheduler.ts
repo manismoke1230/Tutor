@@ -2,11 +2,11 @@
  * the clock comes in as `now`, and the same input always gives the same plan. */
 import type {
   AttemptRecord, ContextId, DayLog, LocalDate, Meta, MistakeState, MistakeTag, PlanItem, ProblemTemplate, ReviewItem,
-  SkillDef, SkillId, SkillState, SkillStatus, TodayPlan,
+  SkillDef, SkillId, SkillState, SkillStatus, TodayPlan, WeekDef,
 } from '../types';
 import { MASTERY_CONTEXTS, MASTERY_STREAK } from '../types';
 import { addDays, daysBetween, toLocalDate } from './dates';
-import { countOf, lowerFirst, numberWord, relativeDay, shortPlanSummary, upperFirst, warmupLead } from './engine-text';
+import { countOf, joinList, lowerFirst, numberWord, relativeDay, shortPlanSummary, upperFirst, warmupLead } from './engine-text';
 
 export interface PlanInput {
   now: Date;
@@ -18,6 +18,8 @@ export interface PlanInput {
   recent: DayLog[];
   templates: ProblemTemplate[];
   mode?: 'normal' | 'short';
+  /** The builds (content.weeks), for naming them ("Build 02"). Optional: missing weeks are named from the number. */
+  weeks?: WeekDef[];
 }
 
 /* Plan sizes, in minutes and items. */
@@ -37,6 +39,17 @@ const RECHECK_CAP = 10;
 const WELCOME_BACK_DAYS = 7;
 const LATE_FROM_HOUR = 23;
 const LATE_UNTIL_HOUR = 5;
+/** Older skills mixed into a practice block: two, or three when that many are due. */
+const MIX_USUAL = 2;
+const MIX_MAX = 3;
+/** The weekly shop test: a mixed set from every confirming/solid skill. */
+const SHOP_MINUTES = 15;
+const SHOP_MIN_PROBLEMS = 8;
+const SHOP_MAX_PROBLEMS = 10;
+const SHOP_EVERY_DAYS = 7;
+/** The first shop test waits until skills from this many builds are confirming or solid. */
+const SHOP_FIRST_BUILDS = 2;
+const SHOP_MIN_SKILLS = 2;
 /** How many recent answers decide which template is "fresh". */
 const TEMPLATE_WINDOW = 4;
 const FALLBACK_CONTEXT: ContextId = 'robot';
@@ -208,6 +221,108 @@ export function dueReviews(input: PlanInput, cap: number): ReviewItem[] {
   return allDue(input, recentAttempts(input)).slice(0, Math.max(0, cap));
 }
 
+/* ── Builds ────────────────────────────────────────────────────────────── */
+
+/** "Build 02": the registry's code for that week, else built from the number. */
+export function buildCode(week: number, weeks?: WeekDef[]): string {
+  return weeks?.find((w) => w.week === week)?.code ?? `Build ${String(week).padStart(2, '0')}`;
+}
+
+/* ── Mixing older skills in, and the weekly shop test ──────────────────── */
+
+/** Made yours: confirming or solid. Only these are mixed in (never half-learned material). */
+function isMade(st: SkillState | undefined): boolean {
+  return st?.status === 'confirming' || st?.status === 'solid';
+}
+
+/** When a made skill is next due: its review (solid) or its confirm day (confirming). */
+function dueOn(st: SkillState, today: LocalDate): LocalDate {
+  return (st.status === 'solid' ? st.nextReview : st.confirmAfter) ?? today;
+}
+
+/** Made skills, most useful to see again first: due now, then a recent mistake on it, then the
+ *  soonest due, then the longest since practice, then teaching order. Deterministic. */
+function mixCandidates(input: PlanInput, today: LocalDate, exclude: ReadonlySet<SkillId>): SkillDef[] {
+  const byId = indexStates(input.states);
+  const missed = new Set(input.mistakes.filter((m) => m.status === 'active').map((m) => m.lastSkillId));
+  const cmp = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+  return input.skills
+    .map((s, i) => ({ s, i, st: byId.get(s.id) }))
+    .filter((x): x is { s: SkillDef; i: number; st: SkillState } => !exclude.has(x.s.id) && isMade(x.st))
+    .map(({ s, i, st }) => {
+      const due = dueOn(st, today);
+      return { s, i, now: due <= today ? 0 : 1, missed: missed.has(s.id) ? 0 : 1, due, last: st.lastPracticed ?? '' };
+    })
+    .sort((x, y) => x.now - y.now || x.missed - y.missed || cmp(x.due, y.due) || cmp(x.last, y.last) || x.i - y.i)
+    .map((x) => x.s);
+}
+
+/** The skill's templates in practice order, starting from the one practice would pick next. */
+function templateCycle(skill: SkillDef, templates: ProblemTemplate[], recent: AttemptRecord[]): string[] {
+  const own = skill.templateIds.filter((id) => templates.some((t) => t.id === id));
+  if (!own.length) return [];
+  const start = Math.max(0, own.indexOf(pickPracticeTemplate(skill, templates, recent).templateId));
+  return own.map((_, k) => own[(start + k) % own.length]);
+}
+
+function mixedItem(skill: SkillDef, templateId: string): ReviewItem {
+  return { skillId: skill.id, templateId, reason: 'skill-review' };
+}
+
+/** One to three older skills to interleave between the focus skill's practice problems. Skills
+ *  already in the warm-up are left out; a due skill answered here counts as its review. */
+export function mixedForPractice(input: PlanInput, focus: SkillId, warm: ReviewItem[]): ReviewItem[] {
+  const today = toLocalDate(input.now);
+  const recent = recentAttempts(input);
+  const exclude = new Set<SkillId>([focus, ...warm.map((r) => r.skillId)]);
+  const candidates = mixCandidates(input, today, exclude);
+  const byId = indexStates(input.states);
+  const dueNow = candidates.filter((s) => {
+    const st = byId.get(s.id);
+    return !!st && dueOn(st, today) <= today;
+  }).length;
+  const n = Math.min(candidates.length, Math.max(MIX_USUAL, Math.min(MIX_MAX, dueNow)));
+  return candidates.slice(0, n).flatMap((s) => {
+    const t = templateCycle(s, input.templates, recent)[0];
+    return t ? [mixedItem(s, t)] : [];
+  });
+}
+
+/** The weekly shop test is due: a week after the last one, or (the first time) once skills from
+ *  two builds are made. Never without at least two made skills to mix. */
+export function shopTestDue(input: PlanInput): boolean {
+  const byId = indexStates(input.states);
+  const made = input.skills.filter((s) => isMade(byId.get(s.id)));
+  if (made.length < SHOP_MIN_SKILLS) return false;
+  const last = input.meta.lastShopTest;
+  if (last) return daysBetween(last, toLocalDate(input.now)) >= SHOP_EVERY_DAYS;
+  return new Set(made.map((s) => s.week)).size >= SHOP_FIRST_BUILDS;
+}
+
+/** Eight to ten problems from every made skill, most useful first, dealt round-robin so the same
+ *  skill never comes twice in a row; each skill's turns walk through its templates. */
+export function shopTestProblems(input: PlanInput): ReviewItem[] {
+  const today = toLocalDate(input.now);
+  const recent = recentAttempts(input);
+  const skills = mixCandidates(input, today, new Set());
+  const n = Math.min(SHOP_MAX_PROBLEMS, Math.max(SHOP_MIN_PROBLEMS, 2 * skills.length));
+  const cycles = skills.slice(0, n).map((s) => ({ s, ids: templateCycle(s, input.templates, recent) })).filter((c) => c.ids.length);
+  const out: ReviewItem[] = [];
+  for (let round = 0; cycles.length && out.length < n; round++) {
+    for (const { s, ids } of cycles) {
+      if (out.length >= n) break;
+      out.push(mixedItem(s, ids[round % ids.length]));
+    }
+  }
+  return out;
+}
+
+/** The builds a set of problems comes from, in order: "Build 01 and Build 02". */
+function buildsOf(items: ReviewItem[], input: PlanInput): string {
+  const weeks = [...new Set(items.map((r) => input.skills.find((s) => s.id === r.skillId)?.week ?? 0))].filter((w) => w > 0).sort((a, b) => a - b);
+  return joinList(weeks.map((w) => buildCode(w, input.weeks)));
+}
+
 /* ── Today's plan ──────────────────────────────────────────────────────── */
 
 interface PlanContext {
@@ -220,6 +335,8 @@ interface PlanContext {
   due: ReviewItem[];
   focus: SkillDef | null;
   learnedAny: boolean;
+  /** The weekly shop test is due (whether today's plan can take it is decided per kind). */
+  shopDue: boolean;
 }
 
 function planContext(input: PlanInput): PlanContext {
@@ -233,6 +350,7 @@ function planContext(input: PlanInput): PlanContext {
     due: allDue(input, recent),
     focus: input.skills.find((s) => s.id === focusId) ?? null,
     learnedAny: input.states.some((s) => s.lessonDone || s.attempts > 0),
+    shopDue: shopTestDue(input),
   };
 }
 
@@ -276,12 +394,24 @@ function shortWarmup(reviews: ReviewItem[]): PlanItem[] {
   return reviews.length ? [warmup('Warm-up', Math.max(3, 2 * reviews.length), reviews)] : [];
 }
 
-/** The focus block: a lesson with its corner, or a practice block, then the solo check. */
-function focusItems(ctx: PlanContext): PlanItem[] {
+/** The shop test as a plan item, or null when it can't be built. */
+function shopItem(ctx: PlanContext): PlanItem | null {
+  const mixed = shopTestProblems(ctx.input);
+  return mixed.length ? { kind: 'shop', title: 'Shop test', minutes: SHOP_MINUTES, mixed } : null;
+}
+
+/** The focus block: a lesson with its corner, or a practice block (older skills mixed in), then
+ *  the solo check. `warm` is the warm-up before it; `shop` shortens practice to make room. */
+function focusItems(ctx: PlanContext, warm: ReviewItem[] = [], shop = false): PlanItem[] {
   const f = ctx.focus;
   if (!f) return [];
+  const practice = (): PlanItem => {
+    const item: PlanItem = { kind: 'practice', title: f.title, minutes: shop ? PRACTICE_MINUTES - SHOP_MINUTES : PRACTICE_MINUTES, skillId: f.id };
+    const mixed = shop ? [] : mixedForPractice(ctx.input, f.id, warm);
+    return mixed.length ? { ...item, mixed } : item;
+  };
   const main: PlanItem[] = lessonDone(ctx, f.id)
-    ? [{ kind: 'practice', title: f.title, minutes: PRACTICE_MINUTES, skillId: f.id }]
+    ? [practice()]
     : [
         { kind: 'lesson', title: f.title, minutes: LESSON_MINUTES, skillId: f.id },
         { kind: 'corner', title: "Engineer's corner", minutes: CORNER_MINUTES, skillId: f.id },
@@ -320,9 +450,13 @@ function practiceTemplateFor(ctx: PlanContext, id: SkillId): string {
   return skill ? pickPracticeTemplate(skill, ctx.input.templates, ctx.recent).templateId : '';
 }
 
+/** A normal day: warm-up, then the focus. Once a week the shop test comes before practice (never
+ *  on a lesson day, so the session stays about forty minutes). */
 function normalItems(ctx: PlanContext): PlanItem[] {
-  const warm = ctx.learnedAny && ctx.due.length ? [warmup('Warm-up', WARMUP_MINUTES, ctx.due.slice(0, NORMAL_WARMUP_CAP))] : [];
-  return [...warm, ...focusItems(ctx)];
+  const reviews = ctx.learnedAny ? ctx.due.slice(0, NORMAL_WARMUP_CAP) : [];
+  const warm = reviews.length ? [warmup('Warm-up', WARMUP_MINUTES, reviews)] : [];
+  const shop = ctx.shopDue && ctx.focus && lessonDone(ctx, ctx.focus.id) ? shopItem(ctx) : null;
+  return shop ? [...warm, shop, ...focusItems(ctx, reviews, true)] : [...warm, ...focusItems(ctx, reviews)];
 }
 
 /** Short day and late night: at most fifteen minutes and no new material, except that the very
@@ -349,11 +483,13 @@ function welcomeBackItems(ctx: PlanContext): PlanItem[] {
   // A re-check item already covers that skill's own review or confirm check (any solo answer confirms).
   const rest = ctx.due.filter((r) => r.reason === 'mistake' || !recheckIds.includes(r.skillId));
   const reviews = [...recheck, ...rest].slice(0, RECHECK_CAP);
-  return [...(reviews.length ? [warmup('Re-check', RECHECK_MINUTES, reviews)] : []), ...focusItems(ctx)];
+  return [...(reviews.length ? [warmup('Re-check', RECHECK_MINUTES, reviews)] : []), ...focusItems(ctx, reviews)];
 }
 
+/** Everything made: the reviews that are due, and the shop test when its week is up. */
 function caughtUpItems(ctx: PlanContext): PlanItem[] {
-  return shortWarmup(ctx.due.slice(0, SHORT_WARMUP_CAP));
+  const shop = ctx.shopDue ? shopItem(ctx) : null;
+  return [...shortWarmup(ctx.due.slice(0, SHORT_WARMUP_CAP)), ...(shop ? [shop] : [])];
 }
 
 /* ── Why today ─────────────────────────────────────────────────────────── */
@@ -417,8 +553,32 @@ function warmupCount(items: PlanItem[]): number {
   return items.find((i) => i.kind === 'warmup')?.reviews?.length ?? 0;
 }
 
+/** The first lesson of a new build: "Build 02 starts today: fraction operations." */
+function newBuildLead(ctx: PlanContext, f: SkillDef): string {
+  const earlier = ctx.input.skills.some((s) => s.week < f.week);
+  const started = ctx.input.skills.some((s) => {
+    if (s.week !== f.week) return false;
+    const st = ctx.byId.get(s.id);
+    return !!st && (st.lessonDone || st.attempts > 0 || isMade(st));
+  });
+  if (!earlier || started) return '';
+  const title = ctx.input.weeks?.find((w) => w.week === f.week)?.title;
+  return `${buildCode(f.week, ctx.input.weeks)} starts today${title ? `: ${lowerFirst(title)}` : ''}. `;
+}
+
+function shopWhy(ctx: PlanContext, items: PlanItem[], f: SkillDef): string {
+  const shop = items.find((i) => i.kind === 'shop')?.mixed ?? [];
+  return `Shop test day: ${countOf(shop.length, 'mixed problem')} from ${buildsOf(shop, ctx.input)}, then more practice on ${lowerFirst(f.title)}.`;
+}
+
 function normalWhy(ctx: PlanContext, f: SkillDef, items: PlanItem[]): string {
-  const reason = !ctx.learnedAny ? firstDayWhy(ctx, f) : lessonDone(ctx, f.id) ? practiceWhy(f) : lessonWhy(ctx, f);
+  const reason = !ctx.learnedAny
+    ? firstDayWhy(ctx, f)
+    : items.some((i) => i.kind === 'shop')
+      ? shopWhy(ctx, items, f)
+      : lessonDone(ctx, f.id)
+        ? practiceWhy(f)
+        : `${newBuildLead(ctx, f)}${lessonWhy(ctx, f)}`;
   const n = warmupCount(items);
   return n ? `${warmupLead(n)} ${reason}` : reason;
 }
@@ -437,11 +597,17 @@ function welcomeBackWhy(ctx: PlanContext, items: PlanItem[]): string {
   return f ? `Welcome back. We pick up ${lowerFirst(f.title)} where you left off.` : 'Welcome back. Nothing is due today.';
 }
 
+/** The last build with skills is done: name it, and the next one, from the registry. */
 function caughtUpWhy(ctx: PlanContext, items: PlanItem[]): string {
   const week = Math.max(1, ...ctx.input.skills.map((s) => s.week));
-  const build = (n: number) => `Build ${String(n).padStart(2, '0')}`;
+  const build = (n: number) => buildCode(n, ctx.input.weeks);
   const n = warmupCount(items);
-  const keep = n ? `${upperFirst(countOf(n, 'review keeps', 'reviews keep'))} it fresh` : 'Nothing is due today, and reviews will keep it fresh';
+  const shop = items.some((i) => i.kind === 'shop');
+  const keep = n
+    ? `${upperFirst(countOf(n, 'review'))}${shop ? ' and the weekly shop test keep' : n === 1 ? ' keeps' : ' keep'} it fresh`
+    : shop
+      ? 'The weekly shop test keeps it fresh'
+      : 'Nothing is due today, and reviews will keep it fresh';
   return `${build(week)} is done. ${keep} until ${build(week + 1)} arrives.`;
 }
 

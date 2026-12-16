@@ -31,6 +31,15 @@ describe('computeReadouts · solo rate', () => {
   });
 });
 
+describe('computeReadouts · the confidence tap', () => {
+  it('a right answer marked "guessed" counts as a first answer but not as solo', () => {
+    const day = mkDay(TODAY, [mkAttempt({ confidence: 'sure' }), mkAttempt({ confidence: 'guess' })]);
+    expect(readouts([day]).soloRate).toBeCloseTo(0.5, 10);
+    const summary = sessionSummary(day, iso(TODAY, 0));
+    expect(summary).toMatchObject({ solo: 1, hinted: 1, wrong: 0 });
+  });
+});
+
 describe('computeReadouts · sessions this week (ISO week, Monday first)', () => {
   const recent = [
     mkDay('2026-12-14', [], [mkSession('2026-12-14')]), // next Monday

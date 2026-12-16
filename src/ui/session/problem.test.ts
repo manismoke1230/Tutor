@@ -86,7 +86,7 @@ describe('problem view: the attempt pipeline', () => {
       correct: false,
       tag: 'flipped-ratio',
       hintRung: 0,
-      confidence: null,
+      confidence: 'sure',
       retry: false,
     });
     expect(q(hx.host, 'verdict')?.textContent).toBe('Not quite.');
@@ -95,11 +95,54 @@ describe('problem view: the attempt pipeline', () => {
     click(hx.host, 'try-again');
     submit(hx.host, '80');
     expect(attempts()).toHaveLength(2);
-    expect(attempts()[1]).toMatchObject({ correct: true, retry: true, hintRung: 0, guided: false, raw: '80' });
+    // A retry is not asked again: the tap is for first answers only.
+    expect(attempts()[1]).toMatchObject({ correct: true, retry: true, hintRung: 0, guided: false, raw: '80', confidence: null });
     expect(q(hx.host, 'verdict')?.textContent).toBe('Right.');
     // A retry is never solo: no streak readout, and the mistake count did not grow.
     expect(q(hx.host, 'readout')).toBeNull();
     expect(hx.store.getMistakes()[0].count).toBe(1);
+  });
+
+  it('asks "Sure · Guessed" after Check and before the verdict; nothing is logged until the tap', () => {
+    mount();
+    submit(hx.host, '80', { confidence: 'none' });
+    expect(attempts()).toHaveLength(0);
+    expect(q(hx.host, 'verdict')).toBeNull();
+    expect(q(hx.host, 'problem')?.dataset.phase).toBe('confidence');
+    expect(q(hx.host, 'check')).toBeNull();
+    expect(q(hx.host, 'sure')?.textContent).toMatch(/Sure/);
+    expect(q(hx.host, 'guess')?.textContent).toMatch(/Guessed/);
+    expect(document.activeElement).toBe(q(hx.host, 'sure'));
+    expect(q<HTMLInputElement>(hx.host, 'input')?.readOnly).toBe(true);
+    // 2 = Guessed: now the verdict, and the record says so.
+    expect(views[0].onKey('guess')).toBe(true);
+    expect(attempts()).toHaveLength(1);
+    expect(attempts()[0]).toMatchObject({ correct: true, confidence: 'guess' });
+    expect(q(hx.host, 'verdict')?.textContent).toBe('Right.');
+    // Not solo: no streak readout, and the streak did not move.
+    expect(q(hx.host, 'readout')).toBeNull();
+    expect(hx.store.getSkill('w1.gear-speed')).toMatchObject({ soloStreak: 0, hintedCorrect: 1, soloCorrect: 0 });
+  });
+
+  it('Enter means Sure; Escape goes back to editing the answer', () => {
+    const { view } = mount();
+    submit(hx.host, '70', { confidence: 'none' });
+    expect(view.onKey('escape')).toBe(true);
+    expect(q(hx.host, 'problem')?.dataset.phase).toBe('answer');
+    expect(q<HTMLInputElement>(hx.host, 'input')?.readOnly).toBe(false);
+    expect(attempts()).toHaveLength(0);
+    submit(hx.host, '80', { confidence: 'none' });
+    expect(view.onKey('enter')).toBe(true);
+    expect(attempts()[0]).toMatchObject({ correct: true, confidence: 'sure', raw: '80' });
+    expect(q(hx.host, 'readout')?.textContent).toMatch(/1\/3/);
+  });
+
+  it('the lesson try-it and guided steps never ask', () => {
+    mount({ mode: 'lesson', guidedOnly: true });
+    expect(q(hx.host, 'step-question')).not.toBeNull();
+    submit(hx.host, '1/3', { confidence: 'none' });
+    expect(q(hx.host, 'sure')).toBeNull();
+    expect(q(hx.host, 'problem')?.dataset.phase).not.toBe('confidence');
   });
 
   it('a wrong retry is logged but makes no new mistake entry', () => {

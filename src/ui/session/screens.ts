@@ -232,3 +232,47 @@ export function emptyScreen(why: string, home: () => void): Screen {
     actions: [{ label: 'Home', onClick: home, kind: 'primary', ss: 'home' }],
   });
 }
+
+/* ── Shop test printout ────────────────────────────────────────────── */
+
+export interface ShopRow {
+  solo: number;
+  helped: number;
+  missed: number;
+}
+
+/** One quiet line per skill: "2 of 2 on your own", never a percentage or a grade. */
+export function shopLine(r: ShopRow): string {
+  const total = r.solo + r.helped + r.missed;
+  if (r.solo === total) return total === 1 ? 'On your own' : `${total} of ${total} on your own`;
+  const parts: string[] = [];
+  if (r.solo) parts.push(`${r.solo} on your own`);
+  if (r.helped) parts.push(`${r.helped} with help`);
+  if (r.missed) parts.push(r.missed === 1 ? 'one to look at again' : `${r.missed} to look at again`);
+  return parts.join(', ').replace(/^./, (c) => c.toUpperCase());
+}
+
+export function shopPrintout(env: SessionEnv, results: Map<string, ShopRow>, onContinue: () => void): Screen {
+  const rows = [...results.entries()].map(([id, r]) => {
+    const skill = env.skill(id as never);
+    return h(
+      'li',
+      { class: 'ss-shop-row', 'data-ss': 'shop-row' },
+      h('span', { class: 'label ss-shop-plate' }, skill?.plate ?? ''),
+      h('span', { class: 'ss-shop-title' }, skill?.title ?? env.skillTitle(id as never)),
+      h('span', { class: 'readout ss-shop-line' }, shopLine(r)),
+    );
+  });
+  const again = [...results.values()].some((r) => r.missed > 0);
+  return calmScreen({
+    label: 'Shop test · Printout',
+    title: 'Shop test done.',
+    body: again
+      ? 'Anything you missed comes back in your reviews this week, in a new setting.'
+      : 'Everything held up. Reviews will keep it that way.',
+    readout: h('ol', { class: 'ss-shop-list' }, rows),
+    ornament: 'rule',
+    ss: 'shop-printout',
+    actions: [{ label: 'Continue', kind: 'primary', key: 'Space', ss: 'continue', onClick: onContinue }],
+  });
+}

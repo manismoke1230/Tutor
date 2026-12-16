@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttemptRecord, LocalDate, MasteryEvent, SkillDef, SkillState, SkillStatus } from '../types';
 import {
-  defaultSkillState, isSolo, markLessonDone, markLessonStarted, recordAttempt, recordHintOpened, recordMistake,
+  defaultSkillState, FADE_START, isSolo, markLessonDone, markLessonStarted, recordAttempt, recordFade, recordHintOpened, recordMistake,
   recordMistakeReview, refreshUnlocks, stepBackTarget,
 } from './mastery';
 import {
@@ -225,6 +225,55 @@ describe('recordAttempt · spaced review', () => {
     const missed = play({ ...solid, reviewStage: 2, nextReview: '2026-12-18' }, [{ a: wrong({ mode: 'check' }), on: FRI }]);
     expect(missed.events[0]).toEqual([]);
     expect(missed.state).toMatchObject({ status: 'solid', reviewStage: 2, nextReview: '2026-12-18', missStreak: 1 });
+  });
+});
+
+describe('recordAttempt · the confidence tap ("sure" / "guessed")', () => {
+  const guess = (context: AttemptRecord['context'] = 'robot', mode: AttemptRecord['mode'] = 'practice'): Step['a'] =>
+    ({ ...solo(context, mode), confidence: 'guess' });
+
+  it('a guessed answer is never solo; sure and unasked answers are', () => {
+    expect(isSolo(mkAttempt({ confidence: 'guess' }))).toBe(false);
+    expect(isSolo(mkAttempt({ confidence: 'sure' }))).toBe(true);
+    expect(isSolo(mkAttempt({ confidence: null }))).toBe(true);
+  });
+
+  it('a right guess neither builds nor breaks the solo streak, and counts as a helped answer', () => {
+    const start = mkState(SIMP, { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'], missStreak: 1 });
+    const { state, events } = play(start, [{ a: guess('lego') }]);
+    expect(events[0]).toEqual([]);
+    expect(state).toMatchObject({ status: 'learning', soloStreak: 2, streakContexts: ['robot', 'car'], missStreak: 0, soloCorrect: 0, hintedCorrect: 1 });
+    // The streak carries on from where it was: one more sure answer reaches confirming.
+    const next = play(state, [{ a: { ...solo('bike'), confidence: 'sure' } }]);
+    expect(next.state.status).toBe('confirming');
+  });
+
+  it('three right guesses in a row never reach confirming', () => {
+    const start = mkState(SIMP, { status: 'learning', lessonDone: true });
+    const { state } = play(start, [{ a: guess('robot') }, { a: guess('car') }, { a: guess('lego') }]);
+    expect(state).toMatchObject({ status: 'learning', soloStreak: 0, soloCorrect: 0, hintedCorrect: 3 });
+  });
+
+  it('a confirming skill stays confirming after a right guess on a later day (not solid yet)', () => {
+    const confirming = mkState(SIMP, { status: 'confirming', confirmAfter: FRI, soloStreak: 3, streakContexts: ['robot', 'car'] });
+    const { state, events } = play(confirming, [{ a: guess('robot', 'warmup'), on: SAT }]);
+    expect(events[0]).toEqual([]);
+    expect(state).toMatchObject({ status: 'confirming', confirmAfter: FRI, soloStreak: 3 });
+  });
+
+  it('a right guess on a review neither passes nor fails it: the review stays due', () => {
+    const solid = mkState(SIMP, { status: 'solid', solidOn: THU, reviewStage: 2, nextReview: FRI, soloStreak: 5, streakContexts: ['robot', 'car'] });
+    const { state, events } = play(solid, [{ a: guess('robot', 'review'), on: FRI }]);
+    expect(events[0]).toEqual([]);
+    expect(state).toMatchObject({ status: 'solid', reviewStage: 2, nextReview: FRI, soloStreak: 5 });
+  });
+
+  it('a wrong answer marked sure (or guessed) is still a miss', () => {
+    const start = mkState(SIMP, { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'] });
+    for (const confidence of ['sure', 'guess'] as const) {
+      const { state } = play(start, [{ a: wrong({ confidence }) }]);
+      expect(state).toMatchObject({ soloStreak: 0, streakContexts: [], missStreak: 1 });
+    }
   });
 });
 
@@ -491,5 +540,24 @@ describe('defaultSkillState / stepBackTarget', () => {
   it('names the first prereq, or null for a root skill', () => {
     expect(stepBackTarget(skillById(SPEED))).toBe(RATIO);
     expect(stepBackTarget(skillById(FOT))).toBeNull();
+  });
+});
+
+describe('faded worked examples', () => {
+  it('a fresh lesson starts the skill with worked steps; practiced or placed skills skip it', () => {
+    expect(markLessonDone(mkState(SIMP, { status: 'ready' }), NOW).fade).toBe(FADE_START);
+    expect(markLessonDone(mkState(SIMP, { status: 'learning', attempts: 4 }), NOW).fade).toBeUndefined();
+    expect(markLessonDone(mkState(SIMP, { status: 'confirming' }), NOW).fade).toBeUndefined();
+    expect(markLessonDone(mkState(SIMP, { status: 'learning', lessonDone: true, fade: 1 }), NOW).fade).toBe(1);
+  });
+
+  it('a clean finish shows one fewer step next time, down to the whole problem', () => {
+    const s2 = mkState(SIMP, { status: 'learning', lessonDone: true, fade: 2 });
+    const s1 = recordFade(s2, true, NOW);
+    expect(s1.fade).toBe(1);
+    expect(recordFade(s1, true, NOW).fade).toBe(0);
+    expect(recordFade(s2, false, NOW)).toBe(s2);
+    const s0 = mkState(SIMP, { status: 'learning', lessonDone: true, fade: 0 });
+    expect(recordFade(s0, true, NOW)).toBe(s0);
   });
 });

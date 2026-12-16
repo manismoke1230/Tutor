@@ -49,6 +49,7 @@ export function buildFlow(ctx: AppContext, params: SessionParams): FlowSpec {
       meta: store.getMeta(),
       recent: store.recentDays(14),
       templates: content.templates,
+      weeks: content.weeks,
       mode,
     });
     return { kind: mode, planKind: plan.kind, why: plan.why, items: plan.items };

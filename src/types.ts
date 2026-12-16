@@ -652,6 +652,9 @@ export interface PlanItem {
   skillId?: SkillId;
   /** Warm-up items. */
   reviews?: ReviewItem[];
+  /** Older skills mixed in: interleaved between a practice block's problems, or (kind 'shop')
+   *  the whole weekly shop test, in order. */
+  mixed?: ReviewItem[];
 }
 
 export interface TodayPlan {

@@ -52,6 +52,8 @@ function kindLabel(item: PlanItem): string {
       return 'read';
     case 'check':
       return 'test';
+    case 'shop':
+      return 'shop test';
     default:
       return '';
   }

@@ -34,6 +34,15 @@ describe('session keys', () => {
     delete document.body.dataset.overlay;
   });
 
+  it('maps 1 and 2 to the confidence tap, on the page and on a focused button, never in a field', () => {
+    expect(classify('1')).toBe('sure');
+    expect(classify('2')).toBe('guess');
+    expect(classify('1', btn)).toBe('sure');
+    expect(classify('2', input)).toBeNull();
+    expect(classify('3')).toBeNull();
+    expect(classify('1', document.body, { repeat: true })).toBeNull();
+  });
+
   it('maps Enter, Space, H and Escape on the page', () => {
     expect(classify('Enter')).toBe('enter');
     expect(classify(' ')).toBe('space');

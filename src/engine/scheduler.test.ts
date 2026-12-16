@@ -288,10 +288,12 @@ describe('buildTodayPlan · lesson and practice days', () => {
 
   it('practises (no corner) once the lesson is done', () => {
     const plan = buildTodayPlan(planInput({ states: [solidNotDue(FOT), learned(SIMP)] }));
-    expect(plan.items).toEqual([
+    expect(plan.items).toMatchObject([
       { kind: 'practice', title: 'Simplifying fractions', minutes: 28, skillId: SIMP },
       { kind: 'check', title: 'Solo check', minutes: 5, skillId: SIMP },
     ]);
+    // The one made skill is mixed in between the practice problems.
+    expect(plan.items[0].mixed?.map((r) => [r.skillId, r.reason])).toEqual([[FOT, 'skill-review']]);
     expect(plan.totalMinutes).toBe(33);
     expect(plan.why).toBe("You've learned simplifying fractions. Today is about doing it alone: three right in a row, in two different settings, makes it yours.");
   });
@@ -532,5 +534,64 @@ describe('buildTodayPlan · purity', () => {
 
   it('copes with an empty skill list', () => {
     expect(() => buildTodayPlan(planInput({ skills: [], templates: [] }))).not.toThrow();
+  });
+});
+
+describe('buildTodayPlan · more than one build', () => {
+  const W2A: SkillId = 'w2.compare-fractions';
+  const W2B: SkillId = 'w2.add-fractions';
+  const W2: SkillDef[] = [
+    { ...skillById(FOT), id: W2A, week: 2, plate: 'Pl. 07', title: 'Comparing fractions', prereqs: [BACK], templateIds: ['w2.a1', 'w2.a2'] },
+    { ...skillById(FOT), id: W2B, week: 2, plate: 'Pl. 08', title: 'Adding fractions', prereqs: [W2A], templateIds: ['w2.b1', 'w2.b2'] },
+  ];
+  const skills = [...SKILLS, ...W2];
+  const templates = [
+    ...TEMPLATES,
+    fakeTemplate('w2.a1', W2A, ['kart'], ['across-add']), fakeTemplate('w2.a2', W2A, ['shop'], ['across-add']),
+    fakeTemplate('w2.b1', W2B, ['kart'], ['across-add']), fakeTemplate('w2.b2', W2B, ['shop'], ['across-add']),
+  ];
+  const weeks = [
+    { week: 1, code: 'Build 01', title: 'Fractions as ratios', blurb: '' },
+    { week: 2, code: 'Build 02', title: 'Fraction operations', blurb: '' },
+  ];
+  const week1Solid = SKILLS.map((s) => solidNotDue(s.id));
+  const input = (over: Partial<PlanInput>) => planInput({ skills, templates, weeks, ...over });
+
+  it('moves the focus into Build 02 and says the build starts today', () => {
+    const plan = buildTodayPlan(input({ states: [...week1Solid, mkState(W2A, { status: 'ready' })] }));
+    expect(plan.items[0]).toMatchObject({ kind: 'lesson', skillId: W2A });
+    expect(plan.why).toContain('Build 02 starts today: fraction operations.');
+  });
+
+  it('mixes two or three older skills into practice, never the focus itself', () => {
+    const plan = buildTodayPlan(input({ states: [...week1Solid, learned(W2A, { status: 'learning' })] }));
+    const practice = plan.items.find((i) => i.kind === 'practice')!;
+    expect(practice.skillId).toBe(W2A);
+    expect(practice.mixed!.length).toBeGreaterThanOrEqual(2);
+    expect(practice.mixed!.length).toBeLessThanOrEqual(3);
+    expect(practice.mixed!.every((r) => r.skillId !== W2A && r.skillId.startsWith('w1.'))).toBe(true);
+  });
+
+  it('offers the first shop test once two builds have made skills, then weekly', () => {
+    const states = [...week1Solid, learned(W2A, { status: 'confirming', confirmAfter: FAR }), learned(W2B, { status: 'learning' })];
+    const first = buildTodayPlan(input({ states }));
+    const shop = first.items.find((i) => i.kind === 'shop')!;
+    expect(shop.mixed!.length).toBeGreaterThanOrEqual(8);
+    expect(shop.mixed!.length).toBeLessThanOrEqual(10);
+    // Never the same skill twice in a row.
+    shop.mixed!.forEach((r, i) => i && expect(r.skillId).not.toBe(shop.mixed![i - 1].skillId));
+    expect(first.why).toContain('Shop test day');
+    expect(first.why).toContain('Build 01 and Build 02');
+    const soon = buildTodayPlan(input({ states, meta: mkMeta({ lastShopTest: '2026-12-06' }) }));
+    expect(soon.items.some((i) => i.kind === 'shop')).toBe(false);
+    const later = buildTodayPlan(input({ states, meta: mkMeta({ lastShopTest: '2026-12-03' }) }));
+    expect(later.items.some((i) => i.kind === 'shop')).toBe(true);
+  });
+
+  it('keeps the shop test off lesson days and short days', () => {
+    const states = [...week1Solid, learned(W2A, { status: 'confirming', confirmAfter: FAR }), mkState(W2B, { status: 'ready' })];
+    expect(buildTodayPlan(input({ states })).items.some((i) => i.kind === 'shop')).toBe(false);
+    const short = buildTodayPlan(input({ states: [...week1Solid, learned(W2A, { status: 'confirming', confirmAfter: FAR }), learned(W2B)], mode: 'short' }));
+    expect(short.items.some((i) => i.kind === 'shop')).toBe(false);
   });
 });

@@ -23,6 +23,8 @@ export interface AttemptInput {
   tag?: MistakeTag;
   /** Highest hint rung opened before this answer. */
   hintRung: HintRung;
+  /** The confidence tap before the verdict: 'sure' / 'guess', or null when it wasn't asked. */
+  confidence?: 'sure' | 'guess' | null;
   /** Problem shown → submit. */
   ms: number;
   /** The warm-up item this problem answers, if any. */
@@ -56,7 +58,7 @@ export function buildAttempt(env: SessionEnv, input: AttemptInput): AttemptRecor
     raw: input.raw,
     correct: input.correct,
     hintRung: input.hintRung,
-    confidence: null,
+    confidence: input.confidence ?? null,
     ms: Math.max(0, Math.round(input.ms)),
   };
   if (input.almost) a.almost = true;
@@ -86,7 +88,9 @@ export function commitAttempt(env: SessionEnv, input: AttemptInput): AttemptOutc
 
   let beaten: MistakeTag | undefined;
   const review = input.review;
-  if (review && review.reason === 'mistake' && review.tag && input.first) {
+  // A right answer marked "guessed" proves nothing either way: the pattern stays as it was.
+  const guessed = a.correct && a.confidence === 'guess';
+  if (review && review.reason === 'mistake' && review.tag && input.first && !guessed) {
     const m = store.getMistakes().find((x) => x.tag === review.tag);
     if (m) {
       try {

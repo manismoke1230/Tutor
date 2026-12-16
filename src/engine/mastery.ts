@@ -25,9 +25,16 @@ export function defaultSkillState(id: SkillId, status: SkillStatus, now: Timesta
   };
 }
 
-/** Solo = not guided, no hints, not a lesson walk-through, and not a retry of the same problem. */
+/** Solo = not guided, no hints, not a lesson walk-through, not a retry of the same problem, and
+ *  not marked "guessed" on the confidence tap: a lucky guess is not something you can do alone. */
 export function isSolo(a: AttemptRecord): boolean {
-  return !a.guided && a.hintRung === 0 && a.mode !== 'lesson' && !a.retry;
+  return !a.guided && a.hintRung === 0 && a.mode !== 'lesson' && !a.retry && a.confidence !== 'guess';
+}
+
+/** A right first answer with no hint that still isn't solo: marked "guessed". It neither builds the
+ *  streak nor breaks it (that would punish honesty), and a review it answers stays due. */
+function isNeutralCorrect(a: AttemptRecord): boolean {
+  return a.correct && !a.guided && a.hintRung === 0 && !a.retry && !isSolo(a);
 }
 
 /** Lesson walk-throughs, guided answers and retries are for learning: they never move mastery. */
@@ -101,6 +108,10 @@ function onSoloCorrect(s: SkillState, a: AttemptRecord, today: LocalDate): Outco
   return { state: next, events };
 }
 
+function onNeutralCorrect(s: SkillState): Outcome {
+  return { state: { ...s, missStreak: 0 }, events: [] };
+}
+
 function onHintedCorrect(s: SkillState, a: AttemptRecord, today: LocalDate): Outcome {
   return failReviewIfDue(breakStreak({ ...s, missStreak: 0 }), a, today);
 }
@@ -121,6 +132,7 @@ export function recordAttempt(
   const counted = countAttempt(state, a, today);
   if (isLearningOnly(a)) return { state: counted, events: [] };
   if (a.correct && isSolo(a)) return onSoloCorrect(counted, a, today);
+  if (isNeutralCorrect(a)) return onNeutralCorrect(counted);
   if (a.correct) return onHintedCorrect(counted, a, today);
   return onMiss(counted, a, today, skill);
 }
@@ -137,8 +149,27 @@ export function markLessonStarted(state: SkillState, now: Timestamp): SkillState
   return { ...state, status: state.status === 'ready' ? 'learning' : state.status, updatedAt: now };
 }
 
+/** Faded worked examples: after the lesson, practice problems start with this many of their steps
+ *  already worked out. Each clean finish shows one fewer, until the whole problem is the student's. */
+export const FADE_START = 2;
+
 export function markLessonDone(state: SkillState, now: Timestamp): SkillState {
-  return { ...state, lessonDone: true, status: state.status === 'ready' ? 'learning' : state.status, updatedAt: now };
+  // A skill that already has practice behind it (or a placement) skips the faded start.
+  const fresh = !state.lessonDone && state.attempts === 0 && state.status !== 'confirming' && state.status !== 'solid';
+  return {
+    ...state,
+    lessonDone: true,
+    status: state.status === 'ready' ? 'learning' : state.status,
+    ...(fresh && state.fade === undefined ? { fade: FADE_START } : {}),
+    updatedAt: now,
+  };
+}
+
+/** After a faded problem: a clean finish (every step the student did right first time, no hints)
+ *  hides one more step next time; anything else keeps the same start. */
+export function recordFade(state: SkillState, cleared: boolean, now: Timestamp): SkillState {
+  if (!state.fade || !cleared) return state;
+  return { ...state, fade: state.fade - 1, updatedAt: now };
 }
 
 /** A prereq in one of these states opens the skills that depend on it. */

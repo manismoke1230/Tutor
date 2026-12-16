@@ -272,3 +272,22 @@ describe('assistantLine', () => {
     expect(new Set(starts).size).toBe(5);
   });
 });
+
+describe('buildBriefing · shop test day', () => {
+  it('names the shop test and promises a printout, not a grade', () => {
+    const shopPlan: TodayPlan = {
+      kind: 'normal',
+      items: [
+        { kind: 'shop', title: 'Shop test', minutes: 15, mixed: Array.from({ length: 8 }, () => ({ skillId: 'w1.simplify', templateId: 'w1.simp.fraction', reason: 'skill-review' as const })) },
+        { kind: 'practice', title: 'Gear ratios', minutes: 13, skillId: 'w1.gear-speed' },
+      ],
+      totalMinutes: 28,
+      why: 'Shop test day.',
+      reviewsDue: 0,
+    };
+    const lines = brief(shopPlan).lines;
+    expect(lines[0]).toMatch(/^Shop test day, Robiel: eight mixed problems/);
+    expect(lines.join(' ')).toContain('printout');
+    expect(lines.join(' ')).not.toMatch(/%|grade:/i);
+  });
+});

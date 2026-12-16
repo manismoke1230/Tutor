@@ -1,10 +1,11 @@
 /* Keyboard guards for the session (docs/SPEC.md §10).
- *   Enter check · H next hint · Space continue · Esc closes the session's own panel.
+ *   Enter check · H next hint · Space continue · Esc closes the session's own panel ·
+ *   1 / 2 "sure" / "guessed" on the confidence tap.
  * Nothing fires while an app-level overlay is open (body[data-overlay]); H and
  * Space never fire while typing in a field; Enter and Space never fire on a
  * control that handles them natively (buttons, links). */
 
-export type SessionKey = 'enter' | 'space' | 'hint' | 'escape';
+export type SessionKey = 'enter' | 'space' | 'hint' | 'escape' | 'sure' | 'guess';
 
 const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file', 'image']);
 
@@ -42,6 +43,9 @@ export function sessionKey(ev: KeyboardEvent): SessionKey | null {
   if (isTypingTarget(t)) return null;
   if (ev.key === 'h' || ev.key === 'H') return ev.repeat ? null : 'hint';
   if (ev.repeat) return null;
+  // The confidence tap focuses its own "Sure" button: 1 and 2 still answer it from there.
+  if (ev.key === '1') return 'sure';
+  if (ev.key === '2') return 'guess';
   if (isActivatable(t)) return null;
   if (ev.key === 'Enter') return 'enter';
   if (ev.key === ' ' || ev.key === 'Spacebar') return 'space';
