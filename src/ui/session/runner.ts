@@ -133,7 +133,7 @@ export class Runner {
     if (!this.items.length) {
       this.frame.setLabel('Today');
       this.frame.showEnd(false);
-      this.show(emptyScreen(this.spec.why || 'Build 01 is complete. Come back tomorrow for your reviews.', () => this.ctx.navigate('home')));
+      this.show(emptyScreen(this.spec.why || 'Nothing new is ready today. Come back tomorrow for your reviews.', () => this.ctx.navigate('home')));
       this.ended = true;
       return;
     }

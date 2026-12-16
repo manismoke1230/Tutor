@@ -16,7 +16,7 @@ const VULGAR: Record<string, string> = {
 
 // Trailing unit words people naturally type after a number: "80 rpm", "48 teeth", "48t".
 const TRAILING_UNITS =
-  /\s*(?:ratio|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
+  /\s*(?:ratio|pieces?|sixteenths?|eighths?|quarters?|thousandths?|laps?|washers?|spacers?|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
 
 const NUM = String.raw`-?(?:\d+(?:\.\d*)?|\.\d+)`;
 const RE_NUMBER = new RegExp(`^${NUM}$`);

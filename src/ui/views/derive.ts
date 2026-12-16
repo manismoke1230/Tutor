@@ -236,3 +236,21 @@ export function humanize(id: string): string {
 export function localDate(d: Date): LocalDate {
   return toLocalDate(d);
 }
+
+/** The build Robiel is working in now: the week of today's new skill, else the
+ *  latest build with an unlocked skill. "Build 02 · Fraction operations". */
+export function currentBuild(ctx: AppContext, plan?: TodayPlan): { week: number; label: string } {
+  const week = safe(() => {
+    const focus = plan?.items.find((i) => (i.kind === 'lesson' || i.kind === 'practice') && i.skillId);
+    const fromPlan = focus?.skillId ? skillDef(ctx, focus.skillId)?.week : undefined;
+    if (fromPlan) return fromPlan;
+    let latest = 1;
+    for (const s of ctx.content.skills) {
+      if (s.week > latest && ctx.store.getSkill(s.id).status !== 'locked') latest = s.week;
+    }
+    return latest;
+  }, 1);
+  const def = safe(() => ctx.content.week(week), undefined);
+  const code = def?.code ?? `Build ${twoDigits(week)}`;
+  return { week, label: def ? `${code} · ${def.title}` : code };
+}

@@ -13,6 +13,7 @@ import {
   briefing as deriveBriefing,
   captionLines,
   contentReady,
+  currentBuild,
   greeting as deriveGreeting,
   homePlan,
   readouts as deriveReadouts,
@@ -24,7 +25,6 @@ import {
 import { reticleIcon, speakerIcon, speakingBars } from './icons';
 import { isTyping, overlayOpen, shellOf } from './shell';
 
-const BUILD_LABEL = 'Build 01 · Fractions as ratios';
 const HERO_CAPTION = 'Fig. 1 · 16T driving 32T · 2:1';
 
 interface HomeData {
@@ -35,6 +35,7 @@ interface HomeData {
   readouts: Readouts;
   lines: string[];
   ready: boolean;
+  build: string;
 }
 
 function kindLabel(item: PlanItem): string {
@@ -78,6 +79,7 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
       readouts: r,
       lines: captionLines(b.lines, plan.why ?? ''),
       ready: contentReady(ctx),
+      build: currentBuild(ctx, plan).label,
     };
   };
   let data = derive();
@@ -114,7 +116,9 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
   });
   motion.press(voiceBtn);
 
+  const buildEl = h('span', { class: 'home-build label' });
   const renderTop = () => {
+    buildEl.textContent = data.build;
     dateEl.textContent = safe(() => shortDateLabel(ctx.now()), data.today);
     const info = syncInfo(syncState(ctx));
     syncEl.textContent = info.label;
@@ -126,7 +130,7 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
   const top = h(
     'header',
     { class: 'home-top' },
-    h('div', { class: 'home-brand' }, h('span', { class: 'app-wordmark' }, 'Torque'), h('span', { class: 'home-build label' }, BUILD_LABEL)),
+    h('div', { class: 'home-brand' }, h('span', { class: 'app-wordmark' }, 'Torque'), buildEl),
     h('div', { class: 'home-tools' }, dateEl, syncEl, voiceBtn, ringBtn),
   );
 
@@ -142,7 +146,7 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
   const hello = h('section', { class: 'home-hello' }, eyebrow, greetEl, subEl);
 
   const renderEyebrow = () => {
-    eyebrow.replaceChildren(h('span', null, BUILD_LABEL), h('span', null, safe(() => shortDateLabel(ctx.now()), data.today)));
+    eyebrow.replaceChildren(h('span', null, data.build), h('span', null, safe(() => shortDateLabel(ctx.now()), data.today)));
   };
 
   const renderLines = (hidden = false) => {
