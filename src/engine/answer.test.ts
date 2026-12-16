@@ -120,3 +120,29 @@ describe('format nudges', () => {
     expect(p.form).toBe('ratio');
   });
 });
+
+describe('parseAnswer · money, percents and everyday units', () => {
+  it.each([
+    ['$4.50', 4.5],
+    ['$ 1,200', 1200],
+    ['-$3', -3],
+    ['25%', 25],
+    ['12.5 %', 12.5],
+    ['40 percent', 40],
+    ['30 mpg', 30],
+    ['68 psi', 68],
+    ['150 hp', 150],
+    ['2.5 gal', 2.5],
+    ['5000 mAh', 5000],
+    ['12 v', 12],
+    ['3 lb', 3],
+  ])('%s → %s', (raw, v) => {
+    const p = parseAnswer(raw);
+    expect(p.ok).toBe(true);
+    expect(p.value).toBeCloseTo(v as number, 10);
+  });
+  it('still needs a number', () => {
+    expect(parseAnswer('%').ok).toBe(false);
+    expect(parseAnswer('$').ok).toBe(false);
+  });
+});

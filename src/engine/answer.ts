@@ -14,9 +14,9 @@ const VULGAR: Record<string, string> = {
   '⅗': '3/5', '⅘': '4/5', '⅙': '1/6', '⅚': '5/6', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8',
 };
 
-// Trailing unit words people naturally type after a number: "80 rpm", "48 teeth", "48t".
+// Trailing unit words people naturally type after a number: "80 rpm", "48 teeth", "48t", "25%", "30 mpg".
 const TRAILING_UNITS =
-  /\s*(?:ratio|pieces?|sixteenths?|eighths?|quarters?|thousandths?|laps?|washers?|spacers?|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
+  /\s*(?:%|percent|per\s*cent|dollars?|cents?|mpg|miles?\s+per\s+gallon|psi|hp|horsepower|lbs?|pounds?|gal(?:lons?)?|mah|wh|ml|oz|ounces?|miles?|mi|km|kg|grams?|g|volts?|v|watts?|w|amps?|hours?|hrs?|h|ratio|pieces?|sixteenths?|eighths?|quarters?|thousandths?|laps?|washers?|spacers?|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
 
 const NUM = String.raw`-?(?:\d+(?:\.\d*)?|\.\d+)`;
 const RE_NUMBER = new RegExp(`^${NUM}$`);
@@ -40,6 +40,7 @@ const SUPERSCRIPT: Record<string, string> = {
 /** Normalise unicode and noise so the regexes can do their job. `list` keeps commas (pairs and sets). */
 function normalise(raw: string, list = false): string {
   let s = raw.trim().toLowerCase();
+  s = s.replace(/^\$\s*(?=[\d.])/, '').replace(/^-\s*\$\s*(?=[\d.])/, '-'); // "$4.50" → "4.50"
   s = s.replace(/[−–—]/g, '-');      // minus / dashes → hyphen-minus
   s = s.replace(/[⁄∕÷]/g, '/');           // fraction slash, division slash, ÷ → /
   s = s.replace(/[∶：]/g, ':');            // ratio colon variants
