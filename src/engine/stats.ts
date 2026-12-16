@@ -5,7 +5,7 @@ import { isSolo } from './mastery';
 
 /** A final answer: not a lesson walk-through, not a retry of the same problem, and not a
  *  placement-check problem (those place skills; they are never practice). */
-function isFirstAnswer(a: AttemptRecord): boolean {
+export function isFirstAnswer(a: AttemptRecord): boolean {
   return a.mode !== 'lesson' && a.mode !== 'placement' && !a.retry;
 }
 

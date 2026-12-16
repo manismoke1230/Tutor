@@ -15,6 +15,7 @@ export const WEEK1_SKILL_DEFS: SkillDef[] = [
     templateIds: ['w1.fot.teeth', 'w1.fot.degrees'],
     engineerUse: 'Encoders and crankshaft sensors measure angle by counting teeth or slots, exactly like this.',
     estMinutes: 25,
+    aleks: 1,
   },
   {
     id: 'w1.simplify',
@@ -27,6 +28,7 @@ export const WEEK1_SKILL_DEFS: SkillDef[] = [
     templateIds: ['w1.simp.fraction', 'w1.simp.teeth'],
     engineerUse: 'Spec sheets give ratios like 3:1 instead of 36:12, so designs can be compared at a glance.',
     estMinutes: 25,
+    aleks: 3,
   },
   {
     id: 'w1.ratio',
@@ -39,6 +41,7 @@ export const WEEK1_SKILL_DEFS: SkillDef[] = [
     templateIds: ['w1.ratio.gear-ratio', 'w1.ratio.turns'],
     engineerUse: "Every gearbox, axle and drivetrain is specified by its ratio, like a car's 3.73:1 rear axle.",
     estMinutes: 30,
+    aleks: 2,
   },
   {
     id: 'w1.multiply-fraction',
@@ -51,6 +54,7 @@ export const WEEK1_SKILL_DEFS: SkillDef[] = [
     templateIds: ['w1.mult.rpm', 'w1.mult.teeth'],
     engineerUse: 'Each gear stage multiplies speed by a fraction, and engineers chain them from engine to wheels.',
     estMinutes: 25,
+    aleks: 2,
   },
   {
     id: 'w1.gear-speed',
@@ -63,6 +67,7 @@ export const WEEK1_SKILL_DEFS: SkillDef[] = [
     templateIds: ['w1.speed.slow-down', 'w1.speed.speed-up'],
     engineerUse: 'Turning motor RPM into wheel speed is the first calculation in any robot or vehicle drivetrain.',
     estMinutes: 35,
+    aleks: 1,
   },
   {
     id: 'w1.work-backward',
@@ -75,5 +80,6 @@ export const WEEK1_SKILL_DEFS: SkillDef[] = [
     templateIds: ['w1.back.teeth-for-ratio', 'w1.back.input-speed'],
     engineerUse: "Design starts from what the job needs, like an engine's camshaft turning at exactly half crank speed.",
     estMinutes: 30,
+    aleks: 1,
   },
 ];

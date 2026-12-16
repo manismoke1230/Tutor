@@ -1,0 +1,337 @@
+/* #progress — readouts, the plate map, the weekly solo rate and the practice calendar.
+ * One hue: white on black, in steps of ink. */
+
+.pg-inner {
+  max-width: var(--col);
+  margin-inline: auto;
+}
+.pg-body {
+  position: relative;
+  padding-bottom: calc(64px + var(--safe-bottom, 0px));
+}
+
+.pg-readouts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 32px;
+  border-top: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+  border-bottom: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+}
+.pg-readout {
+  padding: 18px 16px 16px 0;
+}
+.pg-readout-label {
+  color: var(--ink-3);
+}
+.pg-readout-value {
+  margin: 8px 0 4px;
+  font-size: 34px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.pg-readout-sub {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-label, 13px);
+}
+@media (max-width: 720px) {
+  .pg-readouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pg-readout-value {
+    font-size: 28px;
+  }
+}
+
+.pg-note {
+  max-width: 620px;
+  margin: 14px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-label, 13px);
+  line-height: var(--lh-body);
+}
+.pg-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pg-date-input[hidden] {
+  display: none;
+}
+.pg-date-input {
+  display: block;
+  margin-top: 8px;
+  background: transparent;
+  color: var(--ink);
+  border: var(--hairline, 1px solid rgba(255, 255, 255, 0.3));
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.pg-section {
+  margin-top: 48px;
+}
+.pg-section-label {
+  color: var(--ink-3);
+  margin-bottom: 14px;
+}
+
+/* Plate map */
+.pg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-label, 13px);
+}
+.pg-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pg-builds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.pg-build {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.pg-build-label {
+  display: flex;
+  gap: 10px;
+  color: var(--ink-2);
+  min-width: 0;
+}
+.pg-build-label > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pg-build-title {
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pg-build.is-planned .pg-build-label {
+  color: var(--ink-4);
+}
+.pg-plates {
+  display: grid;
+  grid-template-columns: repeat(6, 36px);
+  gap: 6px;
+}
+@media (max-width: 720px) {
+  .pg-build {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .pg-plates {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.pg-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--ink-5, rgba(255, 255, 255, 0.22));
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  outline-offset: 2px;
+}
+.pg-plate-key {
+  width: 16px;
+  height: 12px;
+}
+.pg-plate.is-locked {
+  border-color: var(--ink-6, rgba(255, 255, 255, 0.12));
+  color: var(--ink-5);
+}
+.pg-plate.is-ready {
+  border-color: var(--ink-3);
+}
+.pg-plate.is-learning {
+  border-color: var(--ink-2);
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.28) 34%, transparent 34%);
+  color: var(--ink-2);
+}
+.pg-plate.is-confirming {
+  border-color: var(--ink-2);
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.55) 70%, transparent 70%);
+  color: var(--ink);
+}
+.pg-plate.is-solid {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg, #000);
+}
+.pg-plate.is-planned {
+  border-style: dashed;
+  border-color: var(--ink-6, rgba(255, 255, 255, 0.14));
+  color: var(--ink-5);
+}
+
+/* Fig. 2 */
+.pg-chart {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  overflow: visible;
+}
+.pg-axis {
+  stroke: var(--ink-4, rgba(255, 255, 255, 0.4));
+  stroke-width: 1;
+}
+.pg-grid {
+  stroke: var(--ink-6, rgba(255, 255, 255, 0.1));
+  stroke-width: 1;
+}
+.pg-tick {
+  fill: var(--ink-4, rgba(255, 255, 255, 0.45));
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.pg-value {
+  fill: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.pg-bar {
+  fill: rgba(255, 255, 255, 0.42);
+  outline: none;
+}
+.pg-bar.is-now {
+  fill: var(--ink, #fff);
+}
+.pg-bar:hover,
+.pg-bar:focus-visible {
+  fill: rgba(255, 255, 255, 0.8);
+}
+.pg-bar.is-now:hover,
+.pg-bar.is-now:focus-visible {
+  fill: var(--ink);
+}
+.pg-empty {
+  stroke: var(--ink-5, rgba(255, 255, 255, 0.25));
+  stroke-width: 2;
+  stroke-dasharray: 2 3;
+}
+.pg-hit {
+  fill: transparent;
+  outline: none;
+}
+.pg-table {
+  margin-top: 10px;
+  font-size: var(--fs-label, 13px);
+  color: var(--ink-3);
+}
+.pg-table table {
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pg-table th,
+.pg-table td {
+  text-align: left;
+  padding: 6px 18px 6px 0;
+  border-bottom: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+}
+.pg-table th {
+  font-weight: var(--fw-regular, 400);
+  color: var(--ink-4);
+}
+
+/* Fig. 3 */
+.pg-cal-row {
+  display: flex;
+  gap: 8px;
+}
+.pg-cal-days {
+  display: grid;
+  grid-template-rows: repeat(7, 14px);
+  gap: 4px;
+  color: var(--ink-4);
+  font-size: 9px;
+  line-height: 14px;
+}
+.pg-cal {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 14px);
+  grid-auto-columns: 14px;
+  gap: 4px;
+}
+.pg-day {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  outline-offset: 2px;
+}
+.pg-day.l1 { background: rgba(255, 255, 255, 0.24); }
+.pg-day.l2 { background: rgba(255, 255, 255, 0.45); }
+.pg-day.l3 { background: rgba(255, 255, 255, 0.7); }
+.pg-day.l4 { background: rgba(255, 255, 255, 0.95); }
+.pg-day.is-future {
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+}
+.pg-day.is-today {
+  box-shadow: 0 0 0 1px var(--ink-2);
+}
+.pg-cal-key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  color: var(--ink-4);
+}
+.pg-day-key {
+  width: 12px;
+  height: 12px;
+}
+
+/* The one tooltip */
+.pg-tip {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #111;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pg-bar,
+  .pg-plate {
+    transition: fill var(--dur-fast, 160ms) var(--ease-out, ease-out);
+  }
+}

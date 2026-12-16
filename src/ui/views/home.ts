@@ -249,6 +249,7 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
       if (!lateNight) linkItems.push(linkBtn('Short day', () => go('session', { mode: 'short' })));
       linkItems.push(linkBtn('Library', () => go('library')), linkBtn('Mistakes', () => go('notebook')));
     }
+    if (ready) linkItems.push(linkBtn('Progress', () => ctx.navigate('progress')));
     linkItems.forEach((b, i) => {
       if (i) links.append(h('span', { class: 'home-link-dot', 'aria-hidden': 'true' }, '·'));
       links.append(b);
