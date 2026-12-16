@@ -228,6 +228,55 @@ describe('recordAttempt · spaced review', () => {
   });
 });
 
+describe('recordAttempt · the confidence tap ("sure" / "guessed")', () => {
+  const guess = (context: AttemptRecord['context'] = 'robot', mode: AttemptRecord['mode'] = 'practice'): Step['a'] =>
+    ({ ...solo(context, mode), confidence: 'guess' });
+
+  it('a guessed answer is never solo; sure and unasked answers are', () => {
+    expect(isSolo(mkAttempt({ confidence: 'guess' }))).toBe(false);
+    expect(isSolo(mkAttempt({ confidence: 'sure' }))).toBe(true);
+    expect(isSolo(mkAttempt({ confidence: null }))).toBe(true);
+  });
+
+  it('a right guess neither builds nor breaks the solo streak, and counts as a helped answer', () => {
+    const start = mkState(SIMP, { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'], missStreak: 1 });
+    const { state, events } = play(start, [{ a: guess('lego') }]);
+    expect(events[0]).toEqual([]);
+    expect(state).toMatchObject({ status: 'learning', soloStreak: 2, streakContexts: ['robot', 'car'], missStreak: 0, soloCorrect: 0, hintedCorrect: 1 });
+    // The streak carries on from where it was: one more sure answer reaches confirming.
+    const next = play(state, [{ a: { ...solo('bike'), confidence: 'sure' } }]);
+    expect(next.state.status).toBe('confirming');
+  });
+
+  it('three right guesses in a row never reach confirming', () => {
+    const start = mkState(SIMP, { status: 'learning', lessonDone: true });
+    const { state } = play(start, [{ a: guess('robot') }, { a: guess('car') }, { a: guess('lego') }]);
+    expect(state).toMatchObject({ status: 'learning', soloStreak: 0, soloCorrect: 0, hintedCorrect: 3 });
+  });
+
+  it('a confirming skill stays confirming after a right guess on a later day (not solid yet)', () => {
+    const confirming = mkState(SIMP, { status: 'confirming', confirmAfter: FRI, soloStreak: 3, streakContexts: ['robot', 'car'] });
+    const { state, events } = play(confirming, [{ a: guess('robot', 'warmup'), on: SAT }]);
+    expect(events[0]).toEqual([]);
+    expect(state).toMatchObject({ status: 'confirming', confirmAfter: FRI, soloStreak: 3 });
+  });
+
+  it('a right guess on a review neither passes nor fails it: the review stays due', () => {
+    const solid = mkState(SIMP, { status: 'solid', solidOn: THU, reviewStage: 2, nextReview: FRI, soloStreak: 5, streakContexts: ['robot', 'car'] });
+    const { state, events } = play(solid, [{ a: guess('robot', 'review'), on: FRI }]);
+    expect(events[0]).toEqual([]);
+    expect(state).toMatchObject({ status: 'solid', reviewStage: 2, nextReview: FRI, soloStreak: 5 });
+  });
+
+  it('a wrong answer marked sure (or guessed) is still a miss', () => {
+    const start = mkState(SIMP, { status: 'learning', lessonDone: true, soloStreak: 2, streakContexts: ['robot', 'car'] });
+    for (const confidence of ['sure', 'guess'] as const) {
+      const { state } = play(start, [{ a: wrong({ confidence }) }]);
+      expect(state).toMatchObject({ soloStreak: 0, streakContexts: [], missStreak: 1 });
+    }
+  });
+});
+
 describe('recordAttempt · step back', () => {
   it('offers the first prereq after two wrong first answers in a row, then starts counting again', () => {
     const { state, events } = play(mkState(SIMP), [{ a: wrong() }, { a: wrong({ almost: true, tag: 'not-simplified' }) }], skillById(SIMP));

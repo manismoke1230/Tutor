@@ -106,13 +106,22 @@ export function click(root: ParentNode, ss: string): void {
   el.click();
 }
 
-/** Type into the answer field (as the keyboard would) and press Enter in it. */
-export function submit(root: ParentNode, value: string): void {
+/** Type into the answer field (as the keyboard would) and press Enter in it. When the confidence
+ *  tap appears, answer it (default "Sure"); pass `confidence: 'none'` to leave it waiting. */
+export function submit(root: ParentNode, value: string, opts: { confidence?: 'sure' | 'guess' | 'none' } = {}): void {
   const input = q<HTMLInputElement>(root, 'input');
   if (!input) throw new Error('no answer field');
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  tapConfidence(root, opts.confidence ?? 'sure');
+}
+
+/** Answer a waiting confidence tap ("Sure" / "Guessed"), if there is one. */
+export function tapConfidence(root: ParentNode, confidence: 'sure' | 'guess' | 'none' = 'sure'): void {
+  if (confidence === 'none') return;
+  const b = q<HTMLButtonElement>(root, confidence);
+  if (b && b.isConnected && b.closest('[data-phase="confidence"]')) b.click();
 }
 
 /** A keydown on `target` (default: the document body), as a user would press it. */

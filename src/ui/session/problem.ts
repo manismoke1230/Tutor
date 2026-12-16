@@ -2,6 +2,7 @@
  * lesson's guided try-it all run through this one view.
  *
  *   answer   → Check (Enter) · I'm stuck (H)
+ *   confidence → a first real answer asks "Sure · Guessed" (1 / 2, Enter = Sure) BEFORE the verdict
  *   wrong    → feedback rises under the answer · Try again · I'm stuck · Walk me through it
  *   guided   → the problem's GuidedSteps, one at a time, answered in the same field
  *   done     → a check line draws in, "Right." (+ the streak readout on practice) · Next (Space)
@@ -69,7 +70,10 @@ export interface ProblemResult {
   state?: SkillState;
 }
 
-type Phase = 'answer' | 'wrong' | 'done' | 'revealed';
+type Phase = 'answer' | 'confidence' | 'wrong' | 'done' | 'revealed';
+
+/** Real attempts get the confidence tap; lesson try-its, placement and ALEKS sets don't. */
+const CONFIDENCE_MODES: ReadonlySet<AttemptMode> = new Set<AttemptMode>(['practice', 'warmup', 'review', 'check', 'twin', 'shop', 'faded', 'mixed']);
 
 const HELP = 'Type a number like 80, a fraction like 2/5, or a ratio like 3:1.';
 
@@ -129,6 +133,11 @@ export class ProblemView {
   private readonly holds: HoldHandle[] = [];
   private figureHolder: HTMLElement | null = null;
   private stuckBtn: HTMLButtonElement | null = null;
+  private sureBtn: HTMLButtonElement | null = null;
+  /** The parsed answer waiting for the confidence tap. */
+  private pending: { raw: string; p: ParsedAnswer } | null = null;
+  /** The tap for the answer being committed (null when it wasn't asked). */
+  private confidence: 'sure' | 'guess' | null = null;
 
   private phaseValue: Phase = 'answer';
   /** A pending "Two misses in a row" offer: the skill to refresh. */
@@ -222,7 +231,9 @@ export class ProblemView {
           // A pending refresher offer waits for a deliberate choice: focusing the field would dismiss it
           // (and focusing its buttons would let a stray Enter pick one), so land on the verdict instead.
           returnFocus: () =>
-            this.stepBackTo
+            this.phase === 'confidence'
+              ? this.sureBtn
+              : this.stepBackTo
               ? this.result.querySelector<HTMLElement>('[data-ss="verdict"]')
               : !env.touch() && (this.phase === 'answer' || this.phase === 'wrong') ? this.field.input : (this.stuckBtn ?? this.field.input),
         })
@@ -231,6 +242,11 @@ export class ProblemView {
 
     // Tapping back into the field after a miss is the same as "Try again".
     this.field.input.addEventListener('focus', () => {
+      // Tapping the field while the confidence tap waits means "let me change my answer".
+      if (this.phase === 'confidence') {
+        this.cancelConfidence(false);
+        return;
+      }
       if (this.phase !== 'wrong') return;
       this.clearStepBack();
       this.toRetry();
@@ -270,7 +286,16 @@ export class ProblemView {
           this.ladder.close();
           return true;
         }
+        if (this.phase === 'confidence') {
+          this.cancelConfidence(true);
+          return true;
+        }
         return false;
+      case 'sure':
+      case 'guess':
+        if (this.phase !== 'confidence') return false;
+        this.choose(key);
+        return true;
       case 'hint':
         if (this.ladder && (this.phase === 'answer' || this.phase === 'wrong')) {
           this.stuck();
@@ -278,6 +303,10 @@ export class ProblemView {
         }
         return false;
       case 'enter':
+        if (this.phase === 'confidence') {
+          this.choose('sure');
+          return true;
+        }
         // The refresher offer waits for a deliberate choice; a stray Enter must not pick it.
         if (this.stepBackTo) return true;
         if (this.phase === 'done' || this.phase === 'revealed') this.finish();
@@ -304,7 +333,7 @@ export class ProblemView {
   /* ── Submitting ─────────────────────────────────────────────────────── */
 
   private submit(raw: string): void {
-    if (this.phase === 'done' || this.phase === 'revealed') return;
+    if (this.phase === 'done' || this.phase === 'revealed' || this.phase === 'confidence') return;
     const spec = this.guided ? this.steps[this.stepIndex]?.answer ?? this.opts.problem.answer : this.opts.problem.answer;
     const p = parseAnswer(raw, spec.kind);
     if (!p.ok) {
@@ -314,16 +343,82 @@ export class ProblemView {
       return;
     }
     this.field.showError(null);
+    if (this.wantsConfidence()) {
+      this.askConfidence(raw, p);
+      return;
+    }
+    this.confidence = null;
+    this.route(raw, p);
+  }
+
+  private route(raw: string, p: ParsedAnswer): void {
     if (this.guided) this.submitStep(raw, p);
     else this.submitFinal(raw, p);
+  }
+
+  /* ── The confidence tap ─────────────────────────────────────────────── */
+
+  /** Only a problem's first real answer, before any full solution: not a retry, not a guided step. */
+  private wantsConfidence(): boolean {
+    const { mode, guidedOnly } = this.opts;
+    if (guidedOnly || !CONFIDENCE_MODES.has(mode)) return false;
+    if (this.submissions > 0 || this.maxRung >= 4) return false;
+    return !this.guided;
+  }
+
+  /** The Check row turns into "Guessed · Sure"; the verdict waits for the tap. */
+  private askConfidence(raw: string, p: ParsedAnswer): void {
+    this.pending = { raw, p };
+    this.phase = 'confidence';
+    this.field.setLocked(true);
+    const q = h('p', { class: 'ss-quiet ss-conf-q', 'data-ss': 'confidence' }, 'Before you see it: sure, or a guess?');
+    this.result.replaceChildren(q);
+    this.result.classList.remove('is-stale');
+    this.result.dataset.state = 'confidence';
+    void motion.rise(q, { distance: 6, duration: 320 });
+    if (this.ladder?.open) this.ladder.close();
+    else this.renderActions();
+    if (this.opts.env.touch()) this.field.blur();
+    focusQuietly(this.sureBtn);
+  }
+
+  private choose(confidence: 'sure' | 'guess'): void {
+    if (this.phase !== 'confidence' || !this.pending) return;
+    const { raw, p } = this.pending;
+    this.pending = null;
+    this.confidence = confidence;
+    this.phase = 'answer';
+    this.field.setLocked(false);
+    this.result.replaceChildren();
+    delete this.result.dataset.state;
+    this.route(raw, p);
+  }
+
+  /** Back to editing the answer (Esc, or a tap in the field). */
+  private cancelConfidence(focusField: boolean): void {
+    if (this.phase !== 'confidence') return;
+    this.pending = null;
+    this.phase = 'answer';
+    this.field.setLocked(false);
+    this.result.replaceChildren();
+    delete this.result.dataset.state;
+    this.renderActions();
+    if (focusField) this.field.focus();
   }
 
   private submitFinal(raw: string, p: ParsedAnswer): void {
     const { problem } = this.opts;
     const dx = guard(() => problem.diagnose(p), checkAnswer(p, problem.answer), 'diagnose');
     const o = this.commit({ raw, correct: dx.correct, almost: dx.almost, tag: dx.tag, guided: false });
-    if (dx.correct) this.showRight(o, isSolo(o.attempt) ? 'solo' : this.maxRung === 4 ? 'solution' : this.maxRung > 0 ? 'hinted' : 'retry');
+    if (dx.correct) this.showRight(o, this.rightHow(o));
     else this.showWrong(dx, o);
+  }
+
+  private rightHow(o: AttemptOutcome): 'solo' | 'guess' | 'retry' | 'hinted' | 'solution' {
+    if (isSolo(o.attempt)) return 'solo';
+    if (this.maxRung === 4) return 'solution';
+    if (this.maxRung > 0) return 'hinted';
+    return o.attempt.confidence === 'guess' && !o.attempt.retry ? 'guess' : 'retry';
   }
 
   private commit(a: { raw: string; correct: boolean; almost?: boolean; tag?: MistakeTag; guided: boolean }): AttemptOutcome {
@@ -338,11 +433,13 @@ export class ProblemView {
       almost: a.almost,
       tag: a.tag,
       hintRung: this.maxRung,
+      confidence: this.confidence,
       ms: env.nowMs() - this.shownAt,
       review,
       first: this.submissions === 0,
     });
     this.submissions++;
+    this.confidence = null;
     this.events.push(...outcome.events);
     this.lastState = outcome.state;
     if (a.correct && isSolo(outcome.attempt)) this.solvedSolo = true;
@@ -482,7 +579,7 @@ export class ProblemView {
 
   /* ── Outcomes ──────────────────────────────────────────────────────── */
 
-  private showRight(o: AttemptOutcome, how: 'solo' | 'retry' | 'hinted' | 'solution' | 'walk' | 'lesson'): void {
+  private showRight(o: AttemptOutcome, how: 'solo' | 'guess' | 'retry' | 'hinted' | 'solution' | 'walk' | 'lesson'): void {
     const { env } = this.opts;
     this.phase = 'done';
     this.solved = true;
@@ -491,6 +588,7 @@ export class ProblemView {
 
     const sub: Record<typeof how, string> = {
       solo: 'First try, no hints.',
+      guess: 'A guess that landed. It counts toward your streak once you are sure.',
       retry: 'You found the slip and fixed it yourself.',
       hinted: 'Got there. Next one, see how far you get before a hint.',
       solution: 'That sticks better with a twin problem. Try one when you are ready.',
@@ -750,7 +848,12 @@ export class ProblemView {
       return b;
     };
 
-    if (this.phase === 'done' || this.phase === 'revealed') {
+    this.sureBtn = null;
+    if (this.phase === 'confidence') {
+      list.push(button('Guessed', () => this.choose('guess'), { key: '2', ss: 'guess', className: 'ss-guess' }));
+      this.sureBtn = button('Sure', () => this.choose('sure'), { kind: 'primary', key: '1', ss: 'sure', className: 'ss-sure' });
+      list.push(this.sureBtn);
+    } else if (this.phase === 'done' || this.phase === 'revealed') {
       if (this.phase === 'done' && this.maxRung === 4 && opts.onTwin) list.push(button('Try a twin problem', () => opts.onTwin?.(), { ss: 'twin' }));
       list.push(button(opts.nextLabel, () => this.finish(), { kind: 'primary', key: 'Space', ss: 'next', className: 'ss-next' }));
     } else if (this.phase === 'wrong' && this.stepBackTo) {
