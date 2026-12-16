@@ -522,4 +522,38 @@ describe('session flows', () => {
     // Faded answers are scaffolded: they never build the solo streak.
     expect(hx.store.getSkill(SKILL).soloStreak).toBe(0);
   });
+
+  it('an ALEKS set: no hints, the calculator only where allowed, Move on after a miss, then a printout with the time', async () => {
+    hx.dispose();
+    const calcIds = new Set(['w1.simp.fraction']);
+    const content = { ...realContent, template: (id: string) => {
+      const t = realContent.template(id);
+      return calcIds.has(id) ? { ...t, calculator: true } : t;
+    } };
+    hx = createHarness({ content });
+    hx.seed('w1.simplify', { status: 'learning', lessonDone: true });
+    hx.seed(SKILL, { status: 'learning', lessonDone: true });
+    const mixed: ReviewItem[] = [
+      { skillId: 'w1.simplify', templateId: 'w1.simp.fraction', reason: 'skill-review' },
+      { skillId: SKILL, templateId: 'w1.speed.slow-down', reason: 'skill-review' },
+    ];
+    unmount = runFlow(hx.ctx, hx.host, { kind: 'bonus', items: [{ kind: 'aleks', title: 'ALEKS practice', minutes: 4, mixed }] });
+    await flush();
+    expect(q(hx.host, 'frame-label')?.textContent).toMatch(/^ALEKS practice · 1 of 2 · 0:00/);
+    expect(q(hx.host, 'stuck')).toBeNull();
+    expect(q(hx.host, 'calc')).not.toBeNull();
+    hx.clock.advance(90_000);
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    expect(q(hx.host, 'calc')).toBeNull();
+    hx.clock.advance(60_000);
+    submit(hx.host, '0');
+    click(hx.host, 'move-on');
+    await flush();
+    const printout = q(hx.host, 'shop-printout');
+    expect(printout?.textContent).toContain('Set done.');
+    expect(printout?.textContent).toMatch(/Two problems in (2|3) minutes/);
+    expect(attempts().map((a) => a.mode)).toEqual(['aleks', 'aleks']);
+  });
 });

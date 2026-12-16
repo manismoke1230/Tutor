@@ -252,7 +252,7 @@ export function shopLine(r: ShopRow): string {
   return parts.join(', ').replace(/^./, (c) => c.toUpperCase());
 }
 
-export function shopPrintout(env: SessionEnv, results: Map<string, ShopRow>, onContinue: () => void): Screen {
+export function shopPrintout(env: SessionEnv, results: Map<string, ShopRow>, onContinue: () => void, copy?: { label: string; title: string; body: string }): Screen {
   const rows = [...results.entries()].map(([id, r]) => {
     const skill = env.skill(id as never);
     return h(
@@ -265,11 +265,11 @@ export function shopPrintout(env: SessionEnv, results: Map<string, ShopRow>, onC
   });
   const again = [...results.values()].some((r) => r.missed > 0);
   return calmScreen({
-    label: 'Shop test · Printout',
-    title: 'Shop test done.',
-    body: again
-      ? 'Anything you missed comes back in your reviews this week, in a new setting.'
-      : 'Everything held up. Reviews will keep it that way.',
+    label: copy?.label ?? 'Shop test · Printout',
+    title: copy?.title ?? 'Shop test done.',
+    body:
+      copy?.body ??
+      (again ? 'Anything you missed comes back in your reviews this week, in a new setting.' : 'Everything held up. Reviews will keep it that way.'),
     readout: h('ol', { class: 'ss-shop-list' }, rows),
     ornament: 'rule',
     ss: 'shop-printout',

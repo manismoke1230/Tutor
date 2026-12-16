@@ -25,6 +25,7 @@ import type { FigureHandle } from '../../viz';
 import type { SessionEnv } from './env';
 import { createAnswerField, type AnswerField } from './answer';
 import { HintLadder } from './hints';
+import { openCalculator } from '../tools/calculator';
 import { createHold, type HoldHandle } from './hold';
 import { commitAttempt, commitHintOpened, type AttemptOutcome } from './pipeline';
 import type { SessionKey } from './keys';
@@ -43,6 +44,8 @@ export interface ProblemViewOptions {
   /** Faded worked example (mode 'faded'): this many of the problem's first steps are shown worked
    *  out; the student does the rest, one step at a time. */
   fade?: number;
+  /** Offer the on-screen calculator (ALEKS sets, where ALEKS itself would show one). */
+  calculator?: boolean;
   /** The "I'm stuck" ladder (off on the solo check). */
   hints: boolean;
   /** Offer "Walk me through it" after a wrong answer. */
@@ -77,8 +80,8 @@ export interface ProblemResult {
 
 type Phase = 'answer' | 'confidence' | 'wrong' | 'done' | 'revealed';
 
-/** Real attempts get the confidence tap; lesson try-its, placement and ALEKS sets don't. */
-const CONFIDENCE_MODES: ReadonlySet<AttemptMode> = new Set<AttemptMode>(['practice', 'warmup', 'review', 'check', 'twin', 'shop', 'faded', 'mixed']);
+/** Real attempts get the confidence tap (ALEKS sets too); lesson try-its don't, and placement has its own. */
+const CONFIDENCE_MODES: ReadonlySet<AttemptMode> = new Set<AttemptMode>(['practice', 'warmup', 'review', 'check', 'twin', 'shop', 'faded', 'mixed', 'aleks']);
 
 const HELP = 'Type a number like 80, a fraction like 2/5, or a ratio like 3:1.';
 
@@ -138,6 +141,7 @@ export class ProblemView {
   private readonly holds: HoldHandle[] = [];
   private figureHolder: HTMLElement | null = null;
   private stuckBtn: HTMLButtonElement | null = null;
+  private closeCalc: (() => void) | null = null;
   private sureBtn: HTMLButtonElement | null = null;
   /** The parsed answer waiting for the confidence tap. */
   private pending: { raw: string; p: ParsedAnswer } | null = null;
@@ -333,6 +337,7 @@ export class ProblemView {
   }
 
   destroy(): void {
+    this.closeCalc?.();
     this.figures.forEach((f) => f.destroy());
     this.holds.forEach((x) => x.destroy());
     this.ladder?.destroy();
@@ -868,6 +873,18 @@ export class ProblemView {
     this.opts.onDone(this.snapshot());
   }
 
+  /** "Calculator" opens the HUD calculator; it never writes into the answer field. */
+  private calcButton(): HTMLButtonElement {
+    const b = button('Calculator', () => {
+      if (this.closeCalc) {
+        this.closeCalc();
+        return;
+      }
+      this.closeCalc = openCalculator(b, { onClose: () => (this.closeCalc = null) });
+    }, { ss: 'calc', className: 'ss-calc' });
+    return b;
+  }
+
   private renderActions(): void {
     const { opts } = this;
     const list: HTMLElement[] = [];
@@ -895,19 +912,27 @@ export class ProblemView {
     } else if (this.phase === 'wrong') {
       // While the ladder is open it carries its own "Next hint".
       if (this.ladder && !this.ladder.open) list.push(stuckButton());
+      if (opts.calculator) list.push(this.calcButton());
+      // An ALEKS set keeps moving: a miss can be left for the printout.
+      if (opts.mode === 'aleks') list.push(button('Move on', () => this.finish(), { ss: 'move-on' }));
       if (opts.allowWalk && !this.guided && this.steps.length) list.push(button('Walk me through it', () => this.walkThrough(), { ss: 'walk' }));
       if (this.ladder?.revealed && !this.ladder.open && opts.onTwin) list.push(button('Try a twin problem', () => opts.onTwin?.(), { ss: 'twin' }));
       list.push(button('Try again', () => this.tryAgain(), { kind: 'primary', key: '↵', ss: 'try-again', className: 'ss-try' }));
     } else {
       if (this.ladder && !this.ladder.open) list.push(stuckButton());
       if (this.ladder?.revealed && !this.ladder.open && opts.onTwin) list.push(button('Try a twin problem', () => opts.onTwin?.(), { ss: 'twin' }));
+      if (opts.calculator) list.push(this.calcButton());
       list.push(button('Check', () => this.submit(this.field.value()), { kind: 'primary', key: '↵', ss: 'check', className: 'ss-checkbtn' }));
+    }
+    if (this.phase === 'done' || this.phase === 'revealed') {
+      this.closeCalc?.();
+      this.closeCalc = null;
     }
     this.actions.replaceChildren(...list);
     this.actions.dataset.count = String(list.length);
 
     // Solo check: after a wrong answer the solution waits behind a deliberate hold.
-    if (!this.ladder && this.phase === 'wrong' && !this.guided && opts.mode === 'check') {
+    if (!this.ladder && this.phase === 'wrong' && !this.guided && (opts.mode === 'check' || opts.mode === 'aleks')) {
       const hold = createHold({ label: 'Hold to see the solution', ss: 'hold', onComplete: () => this.revealInline() });
       this.holds.push(hold);
       this.actions.append(h('div', { class: 'ss-hold-row' }, hold.el));

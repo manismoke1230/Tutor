@@ -55,7 +55,7 @@ export const BONUS_PRACTICE_MINUTES = 40;
 export const MIX_EVERY = 2;
 
 interface ProblemConfig {
-  mode: 'practice' | 'review' | 'check' | 'twin' | 'mixed' | 'shop' | 'faded';
+  mode: 'practice' | 'review' | 'check' | 'twin' | 'mixed' | 'shop' | 'faded' | 'aleks';
   header: string;
   intro?: string;
   hints: boolean;
@@ -63,6 +63,8 @@ interface ProblemConfig {
   review?: ReviewItem;
   /** Faded worked example: steps shown worked out. */
   fade?: number;
+  /** ALEKS sets: the template allows the on-screen calculator. */
+  calculator?: boolean;
   readout: boolean;
   nextLabel: string;
   wrapUp?: () => void;
@@ -198,6 +200,9 @@ export class Runner {
         break;
       case 'shop':
         this.runShop(item);
+        break;
+      case 'aleks':
+        this.runAleks(item);
         break;
       default:
         this.nextItem();
@@ -395,6 +400,7 @@ export class Runner {
       allowWalk: cfg.allowWalk,
       review: cfg.review,
       fade: cfg.fade,
+      calculator: cfg.calculator,
       readout: cfg.readout,
       nextLabel: cfg.nextLabel,
       wide: true,
@@ -541,6 +547,76 @@ export class Runner {
         intro: n === 1 ? 'Mixed problems from everything you have made yours. Hints are there if you need them.' : undefined,
         hints: true,
         allowWalk: true,
+        review,
+        readout: false,
+        nextLabel: n < total ? 'Next' : 'See the printout',
+        onFinish: (r) => {
+          const row = results.get(problem.skillId) ?? { solo: 0, helped: 0, missed: 0 };
+          if (r.solo) row.solo++;
+          else if (r.correct) row.helped++;
+          else row.missed++;
+          results.set(problem.skillId, row);
+          next();
+        },
+      }));
+      if (!shown) next();
+    };
+    next();
+  }
+
+  /** An ALEKS-style set: mixed, no hints, a calm running clock, the calculator only where the
+   *  template says ALEKS would show one, then a printout per skill with the time taken. */
+  private runAleks(item: FlowItem): void {
+    const list = item.mixed ?? [];
+    const total = list.length;
+    const results = new Map<SkillId, { solo: number; helped: number; missed: number }>();
+    const started = this.env.nowMs();
+    let i = 0;
+    let label = '';
+    const clock = () => {
+      const s = Math.max(0, Math.floor((this.env.nowMs() - started) / 1000));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+    const tick = setInterval(() => {
+      if (this.live() && label) this.frame.setLabel(`${label} · ${clock()}`);
+    }, 1000);
+    this.cleanups.push(() => clearInterval(tick));
+    const done = () => {
+      clearInterval(tick);
+      this.progress(1);
+      if (!results.size) {
+        this.nextItem();
+        return;
+      }
+      const minutes = Math.max(1, Math.round((this.env.nowMs() - started) / 60_000));
+      const answered = [...results.values()].reduce((n, r) => n + r.solo + r.helped + r.missed, 0);
+      this.show(
+        shopPrintout(this.env, results, () => this.nextItem(), {
+          label: 'ALEKS practice · Printout',
+          title: 'Set done.',
+          body: `${numberWord(answered)} problems in ${minutes === 1 ? 'one minute' : `${minutes} minutes`}. ALEKS has no clock on each problem; about two minutes each is a calm pace. Misses come back in your reviews.`,
+        }),
+      );
+    };
+    const next = () => {
+      if (!this.live()) return;
+      if (i >= total) {
+        done();
+        return;
+      }
+      const review = list[i];
+      const n = ++i;
+      label = `ALEKS practice · ${n} of ${total}`;
+      this.frame.setLabel(`${label} · ${clock()}`);
+      this.progress((n - 1) / Math.max(1, total));
+      const calc = this.env.template(review.templateId)?.calculator === true;
+      const shown = this.reviewProblem(review, 'aleks', (problem) => ({
+        mode: 'aleks',
+        header: `${this.env.skill(problem.skillId)?.plate ?? ''} · ALEKS style · ${contextLabel(problem.context)}`.replace(/^ · /, ''),
+        intro: n === 1 ? (calc ? 'No hints in a set. This one allows the calculator, as ALEKS would.' : 'No hints in a set, and no calculator unless ALEKS would show one.') : calc ? 'Calculator allowed on this one.' : undefined,
+        hints: false,
+        allowWalk: false,
+        calculator: calc,
         review,
         readout: false,
         nextLabel: n < total ? 'Next' : 'See the printout',

@@ -669,7 +669,7 @@ export interface ReviewItem {
   tag?: MistakeTag;
 }
 
-export type PlanItemKind = 'warmup' | 'lesson' | 'practice' | 'corner' | 'check' | 'shop';
+export type PlanItemKind = 'warmup' | 'lesson' | 'practice' | 'corner' | 'check' | 'shop' | 'aleks';
 
 export interface PlanItem {
   kind: PlanItemKind;

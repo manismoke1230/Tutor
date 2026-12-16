@@ -5,11 +5,12 @@
  *   An estimate, never a predicted score.
  * - Solo trend: per week (Monday first), first answers that were solo and right.
  * - Practice calendar: problems answered per day. */
-import type { DayLog, LocalDate, SkillDef, SkillState, SkillStatus } from '../types';
+import type { DayLog, LocalDate, ReviewItem, SkillDef, SkillId, SkillState, SkillStatus } from '../types';
 import { DEFAULT_ALEKS_DATE } from '../types';
 import { COURSE_PLAN } from '../content/course';
 import { addDays, daysBetween, weekStart } from './dates';
 import { isSolo } from './mastery';
+import { createRng } from './rng';
 import { isFirstAnswer } from './stats';
 
 /** How much each state counts toward readiness. Placed and confirming skills still need a review. */
@@ -99,6 +100,45 @@ export function practiceCalendar(days: readonly DayLog[], today: LocalDate, week
     const d = byDate.get(date);
     const answered = d ? d.attempts.filter(isFirstAnswer).length : 0;
     out.push({ date, answered, practiced: !!d && (d.sessions.length > 0 || answered > 0), future: date > today });
+  }
+  return out;
+}
+
+/* ── ALEKS practice sets (upgrade item 7) ─────────────────────────────── */
+
+/** About two minutes a problem is a calm ALEKS pace (the real test has no clock per problem). */
+export const ALEKS_MINUTES_PER_PROBLEM = 2;
+
+/** Skills an ALEKS set may draw from: on ALEKS, and with the lesson done (never unseen material). */
+export function aleksPool(skills: readonly SkillDef[], states: readonly SkillState[]): SkillDef[] {
+  const stateOf = new Map(states.map((s) => [s.skillId, s]));
+  return skills.filter((s) => {
+    const st = stateOf.get(s.id);
+    return aleksWeight(s) > 0 && !!st && (st.lessonDone || st.status === 'confirming' || st.status === 'solid');
+  });
+}
+
+/** A mixed set: skills drawn in proportion to their ALEKS weight, never the same skill twice in a
+ *  row when there is a choice, each skill's turns walking through its templates. Deterministic. */
+export function aleksSet(input: { skills: readonly SkillDef[]; states: readonly SkillState[]; templates: readonly { id: string }[]; size: number; seed: number }): ReviewItem[] {
+  const have = new Set(input.templates.map((t) => t.id));
+  const pool = aleksPool(input.skills, input.states)
+    .map((s) => ({ s, ids: s.templateIds.filter((id) => have.has(id)), w: aleksWeight(s) }))
+    .filter((x) => x.ids.length);
+  if (!pool.length) return [];
+  const rng = createRng(input.seed);
+  const turns = new Map<SkillId, number>();
+  const out: ReviewItem[] = [];
+  let last: SkillId | null = null;
+  for (let n = 0; n < input.size; n++) {
+    const options = pool.length > 1 ? pool.filter((x) => x.s.id !== last) : pool;
+    const total = options.reduce((t, x) => t + x.w, 0);
+    let r = rng.next() * total;
+    const pick = options.find((x) => (r -= x.w) < 0) ?? options[options.length - 1];
+    const k = turns.get(pick.s.id) ?? rng.int(0, pick.ids.length - 1);
+    turns.set(pick.s.id, k + 1);
+    out.push({ skillId: pick.s.id, templateId: pick.ids[k % pick.ids.length], reason: 'skill-review' });
+    last = pick.s.id;
   }
   return out;
 }

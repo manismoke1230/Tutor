@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SkillState } from '../types';
 import { COURSE_PLAN } from '../content/course';
-import { aleksReadiness, aleksWeight, daysToAleks, practiceCalendar, soloTrend } from './progress';
+import { aleksReadiness, aleksSet, aleksWeight, daysToAleks, practiceCalendar, soloTrend } from './progress';
 import { content } from '../content';
 import { mkAttempt, mkDay, mkSession, mkState, TODAY } from './engine-fixtures';
 
@@ -57,5 +57,25 @@ describe('solo trend and practice calendar', () => {
     expect(cal[0].date).toBe('2026-11-30');
     expect(cal.find((d) => d.date === TODAY)).toMatchObject({ answered: 2, practiced: true, future: false });
     expect(cal.at(-1)).toMatchObject({ date: '2026-12-13', future: true });
+  });
+});
+
+describe('ALEKS sets', () => {
+  const all = content.skills;
+  const learned = (ids: string[]): SkillState[] => all.map((s) => mkState(s.id, ids.includes(s.id) ? { status: 'learning', lessonDone: true } : { status: 'locked' }));
+
+  it('draws only from learned ALEKS skills, never the same skill twice in a row, and is deterministic', () => {
+    const states = learned(['w1.simplify', 'w1.ratio', 'w2.add-fractions']);
+    const a = aleksSet({ skills: all, states, templates: content.templates, size: 20, seed: 9 });
+    expect(a).toHaveLength(20);
+    expect(new Set(a.map((r) => r.skillId))).toEqual(new Set(['w1.simplify', 'w1.ratio', 'w2.add-fractions']));
+    a.forEach((r, i) => i && expect(r.skillId).not.toBe(a[i - 1].skillId));
+    expect(aleksSet({ skills: all, states, templates: content.templates, size: 20, seed: 9 })).toEqual(a);
+  });
+
+  it('is empty before any lesson, and repeats a lone skill', () => {
+    expect(aleksSet({ skills: all, states: learned([]), templates: content.templates, size: 10, seed: 1 })).toEqual([]);
+    const one = aleksSet({ skills: all, states: learned(['w1.simplify']), templates: content.templates, size: 3, seed: 1 });
+    expect(one.map((r) => r.skillId)).toEqual(['w1.simplify', 'w1.simplify', 'w1.simplify']);
   });
 });
