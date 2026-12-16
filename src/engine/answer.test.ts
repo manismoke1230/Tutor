@@ -146,3 +146,20 @@ describe('parseAnswer · money, percents and everyday units', () => {
     expect(parseAnswer('$').ok).toBe(false);
   });
 });
+
+describe('parseAnswer · conversion units (Build 04)', () => {
+  it.each([
+    ['88 ft/s', 88], ['88 ft/sec', 88], ['60 mph', 60], ['96.6 km/h', 96.6], ['96.6 kph', 96.6],
+    ['26.8 m/s', 26.8], ['50 rev/s', 50], ['50 revs/sec', 50], ['3.2 L/min', 3.2], ['12 gal/h', 12],
+    ['1.5 ft²', 1.5], ['144 in^2', 144], ['144 sq in', 144], ['350 cubic inches', 350], ['5.7 L', 5.7],
+    ['5700 cc', 5700], ['2.4 m', 2.4], ['250 mm', 250], ['3 yards', 3], ['1 1/2 in', 1.5], ['0.35 liters', 0.35],
+  ])('%s → %s', (raw, v) => {
+    const p = parseAnswer(raw);
+    expect(p.ok).toBe(true);
+    expect(p.value).toBeCloseTo(v as number, 10);
+  });
+  it('a unit alone is still not an answer', () => {
+    expect(parseAnswer('m').ok).toBe(false);
+    expect(parseAnswer('km/h').ok).toBe(false);
+  });
+});

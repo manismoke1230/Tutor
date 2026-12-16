@@ -16,7 +16,7 @@ const VULGAR: Record<string, string> = {
 
 // Trailing unit words people naturally type after a number: "80 rpm", "48 teeth", "48t", "25%", "30 mpg".
 const TRAILING_UNITS =
-  /\s*(?:%|percent|per\s*cent|dollars?|cents?|mpg|miles?\s+per\s+gallon|psi|hp|horsepower|lbs?|pounds?|gal(?:lons?)?|mah|wh|ml|oz|ounces?|miles?|mi|km|kg|grams?|g|volts?|v|watts?|w|amps?|hours?|hrs?|h|ratio|pieces?|sixteenths?|eighths?|quarters?|thousandths?|laps?|washers?|spacers?|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
+  /\s*(?:km\s*\/\s*hr?|kph|km\s+per\s+hour|miles?\s+per\s+hour|m\s*\/\s*s|meters?\s+per\s+second|rev(?:olution)?s?\s*\/\s*s(?:ec(?:ond)?)?|rps|revs?\s+per\s+second|ft\s*\/\s*sec|fps|feet\s+per\s+second|ft\s*\/\s*min|gal(?:lons?)?\s*\/\s*hr?|gph|l\s*\/\s*min|lpm|liters?\s+per\s+minute|(?:sq(?:uare)?\.?\s*|cu(?:bic)?\.?\s*)?(?:inches|inch|in|feet|foot|ft|cm|mm|m|meters?|metres?|yards?|yd)(?:\s*\^\s*[23])?|cc|ci|cid|liters?|litres?|l|meters?|metres?|m|yards?|yd|ms|milliseconds?|%|percent|per\s*cent|dollars?|cents?|mpg|miles?\s+per\s+gallon|psi|hp|horsepower|lbs?|pounds?|gal(?:lons?)?|mah|wh|ml|oz|ounces?|miles?|mi|km|kg|grams?|g|volts?|v|watts?|w|amps?|hours?|hrs?|h|ratio|pieces?|sixteenths?|eighths?|quarters?|thousandths?|laps?|washers?|spacers?|rpm|revs?\s*\/\s*min(?:ute)?|revolutions?\s+per\s+minute|teeth|tooth|t|turns?|of\s+a\s+turn|rotations?|revolutions?|times|x|mph|ft\s*\/\s*s|feet|ft|inches|inch|in|cm|mm|seconds?|secs?|s|minutes?|mins?|degrees?|deg|°)\.?$/;
 
 const NUM = String.raw`-?(?:\d+(?:\.\d*)?|\.\d+)`;
 const RE_NUMBER = new RegExp(`^${NUM}$`);
