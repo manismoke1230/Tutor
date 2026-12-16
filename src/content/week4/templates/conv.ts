@@ -237,11 +237,13 @@ const isMetric = (it: Item): boolean => it.chain.length === 1 && it.from.exp !==
 
 /* ── Figures ──────────────────────────────────────────────────────────── */
 
-export function chainFigure(it: Item, v: number): FigureSpec {
+/** The route from start unit to goal. The factors stay hidden ("× ?") unless `reveal` is set:
+ *  building the factor is the skill, so the up-front picture never hands it over. */
+export function chainFigure(it: Item, v: number, reveal = false): FigureSpec {
   return {
     kind: 'unit-chain',
     start: `${d(v)} ${it.from.s}`,
-    steps: it.chain.map((f, i) => ({ factor: label(f), to: i === it.chain.length - 1 ? `? ${f.to.s}` : f.to.s })),
+    steps: it.chain.map((f, i) => ({ factor: reveal ? label(f) : '?', to: i === it.chain.length - 1 ? `? ${f.to.s}` : f.to.s })),
   };
 }
 
@@ -404,7 +406,7 @@ export function convBuild(it: Item, v: number, ctx: string, ideas: Idea[]): Buil
 
   return {
     figure: metric ? metricFigure(it) : chainFigure(it, v),
-    figureCaption: metric ? `Where ${it.from.s} and ${it.to.s} sit on the powers-of-ten ruler` : `From ${it.from.s} to ${it.to.s}, one factor at a time`,
+    figureCaption: metric ? `Where ${it.from.s} and ${it.to.s} sit on the powers-of-ten ruler` : `From ${it.from.s} to ${it.to.s}: one factor for each change of unit`,
     answer,
     steps,
     bigIdea: pickSafe(ideas, ans, P),
