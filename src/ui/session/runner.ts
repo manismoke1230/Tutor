@@ -16,7 +16,7 @@ import { sessionKey } from './keys';
 import { LessonView } from './lesson';
 import { unlockPass } from './pipeline';
 import { ProblemView, type ProblemResult } from './problem';
-import { calmScreen, cornerScreen, debriefScreen, emptyScreen, type DebriefData, type Screen } from './screens';
+import { calmScreen, cornerScreen, debriefScreen, emptyScreen, shopPrintout, type DebriefData, type Screen } from './screens';
 import { attemptsNewestFirst, contextOtherThan, lastContext, practiceSeed, CURATED_LAST } from './seeds';
 import { contextLabel, guard, numberWord, settle } from './util';
 import { MASTERY_CONTEXTS, MASTERY_STREAK } from '../../types';
@@ -51,9 +51,11 @@ export function practiceEnd(s: { events: MasteryEvent[]; count: number; max: num
 /** Bonus practice from the library: about eight problems. */
 export const PRACTICE_SET = 8;
 export const BONUS_PRACTICE_MINUTES = 40;
+/** Practice: one mixed-in older skill after every this many focus problems. */
+export const MIX_EVERY = 2;
 
 interface ProblemConfig {
-  mode: 'practice' | 'review' | 'check' | 'twin';
+  mode: 'practice' | 'review' | 'check' | 'twin' | 'mixed' | 'shop' | 'faded';
   header: string;
   intro?: string;
   hints: boolean;
@@ -191,6 +193,9 @@ export class Runner {
         break;
       case 'check':
         this.runCheck(item);
+        break;
+      case 'shop':
+        this.runShop(item);
         break;
       default:
         this.nextItem();
@@ -487,6 +492,69 @@ export class Runner {
     next();
   }
 
+  /** A fresh problem for a review item, in a context other than its last one. Shows it and returns
+   *  true, or returns false when the template is missing or can't make one. */
+  private reviewProblem(review: ReviewItem, what: string, cfg: (p: ProblemInstance, kind: string) => ProblemConfig): boolean {
+    const t = this.env.template(review.templateId);
+    if (!t) return false;
+    const attempts = attemptsNewestFirst(this.ctx.store.recentDays(30));
+    const context = contextOtherThan(t, lastContext(t.id, attempts));
+    const problem = guard(() => t.generate(newSeed(), context), null, `${what} generate`);
+    if (!problem) return false;
+    const kind = review.reason === 'mistake' ? 'Same idea, new setting' : review.reason === 'confirm' ? 'Confirm' : 'From before';
+    this.showProblem(problem, cfg(problem, kind));
+    return true;
+  }
+
+  /** The weekly shop test: mixed problems from every made skill, the usual hint ladder, then a
+   *  printout of how each skill went (counts, never a grade). */
+  private runShop(item: FlowItem): void {
+    const list = item.mixed ?? [];
+    const total = list.length;
+    const results = new Map<SkillId, { solo: number; helped: number; missed: number }>();
+    let i = 0;
+    const done = () => {
+      this.ctx.store.setMeta({ lastShopTest: this.ctx.today() });
+      this.progress(1);
+      if (!results.size) {
+        this.nextItem();
+        return;
+      }
+      this.show(shopPrintout(this.env, results, () => this.nextItem()));
+    };
+    const next = () => {
+      if (!this.live()) return;
+      if (i >= total) {
+        done();
+        return;
+      }
+      const review = list[i];
+      const n = ++i;
+      this.frame.setLabel(`Shop test · ${n} of ${total}`);
+      this.progress((n - 1) / Math.max(1, total));
+      const shown = this.reviewProblem(review, 'shop', (problem) => ({
+        mode: 'shop',
+        header: `${this.env.skill(problem.skillId)?.plate ?? ''} · Shop test · ${contextLabel(problem.context)}`.replace(/^ · /, ''),
+        intro: n === 1 ? 'Mixed problems from everything you have made yours. Hints are there if you need them.' : undefined,
+        hints: true,
+        allowWalk: true,
+        review,
+        readout: false,
+        nextLabel: n < total ? 'Next' : 'See the printout',
+        onFinish: (r) => {
+          const row = results.get(problem.skillId) ?? { solo: 0, helped: 0, missed: 0 };
+          if (r.solo) row.solo++;
+          else if (r.correct) row.helped++;
+          else row.missed++;
+          results.set(problem.skillId, row);
+          next();
+        },
+      }));
+      if (!shown) next();
+    };
+    next();
+  }
+
   private runLesson(item: FlowItem): void {
     const id = item.skillId;
     const lesson = id ? this.env.lesson(id) : undefined;
@@ -585,8 +653,35 @@ export class Runner {
       else this.nextItem();
     };
 
+    // Older skills come between the focus skill's problems: one after every second problem.
+    const mixed = (item.mixed ?? []).slice();
+    let sinceMixed = 0;
+
     const next = () => {
       if (closed || !this.live()) return;
+      if (mixed.length && sinceMixed >= MIX_EVERY) {
+        sinceMixed = 0;
+        const review = mixed.shift()!;
+        const shownMixed = this.reviewProblem(review, 'mixed', (problem, kind) => ({
+          mode: 'mixed',
+          header: `${this.env.skill(problem.skillId)?.plate ?? ''} · ${kind} · ${contextLabel(problem.context)}`.replace(/^ · /, ''),
+          hints: true,
+          allowWalk: true,
+          review,
+          readout: false,
+          nextLabel: 'Next problem',
+          wrapUp: () => close('wrap'),
+          onFinish: () => {
+            // A mixed-in problem never ends practice by mastery (it's another skill's event);
+            // only the clock can.
+            if (this.env.nowMs() - startedMs >= minutes * 60_000) close('time');
+            else next();
+          },
+        }));
+        if (!shownMixed) next();
+        return;
+      }
+      sinceMixed++;
       const recent = attemptsNewestFirst(store.recentDays(30));
       const pick = guard(() => pickPracticeTemplate(def, this.env.content.templates, recent), null, 'pickPracticeTemplate');
       const t = pick ? this.env.template(pick.templateId) : undefined;

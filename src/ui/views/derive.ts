@@ -48,6 +48,7 @@ export function planInput(ctx: AppContext, mode: 'normal' | 'short' = 'normal'):
     meta: store.getMeta(),
     recent: safe(() => store.recentDays(14), []),
     templates: safe(() => ctx.content.templates, []),
+    weeks: safe(() => ctx.content.weeks, []),
     mode,
   };
 }

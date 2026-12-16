@@ -10,12 +10,15 @@ vi.mock('../../viz', () => ({
   },
 }));
 
-import type { ContextId, ProblemInstance } from '../../types';
+import type { ContextId, ProblemInstance, ReviewItem } from '../../types';
+import { content as realContent } from '../../content';
+import { canonicalRaw } from '../../content/shared/week-checks';
 import { buildFlow, mountSession } from './index';
 import { practiceEnd, runFlow, type FlowSpec } from './runner';
+import { shopLine } from './screens';
 import { click, createHarness, press, q, submit, type Harness } from './test-kit';
 
-const SKILL = 'w1.gear-speed';
+const SKILL = 'w1.gear-speed' as const;
 
 const flush = async () => {
   for (let i = 0; i < 3; i++) await new Promise<void>((r) => setTimeout(r, 0));
@@ -41,6 +44,15 @@ describe('practiceEnd', () => {
   });
 });
 
+describe('shopLine', () => {
+  it('counts plainly, never a grade', () => {
+    expect(shopLine({ solo: 1, helped: 0, missed: 0 })).toBe('On your own');
+    expect(shopLine({ solo: 2, helped: 0, missed: 0 })).toBe('2 of 2 on your own');
+    expect(shopLine({ solo: 1, helped: 1, missed: 1 })).toBe('1 on your own, 1 with help, one to look at again');
+    expect(shopLine({ solo: 0, helped: 0, missed: 2 })).toBe('2 to look at again');
+  });
+});
+
 describe('session flows', () => {
   let hx: Harness;
   let unmount: (() => void) | null;
@@ -51,7 +63,7 @@ describe('session flows', () => {
     const [t, seed, context] = id.split(':');
     return hx.content.template(t).generate(Number(seed), context as ContextId);
   };
-  const right = () => String(problem().answer.value);
+  const right = () => canonicalRaw(problem().answer);
   const attempts = () => hx.store.getDay(hx.ctx.today()).attempts;
   const sessions = () => hx.store.getDay(hx.ctx.today()).sessions;
 
@@ -410,5 +422,80 @@ describe('session flows', () => {
     }
     expect(problem().id).toBe(second);
     expect(q(hx.host, 'try-again')).not.toBeNull();
+  });
+
+  it('mixes an older skill in after every second practice problem, as mode "mixed"', async () => {
+    hx.dispose();
+    hx = createHarness({ content: realContent });
+    hx.seed('w1.simplify', { status: 'solid', lessonDone: true, nextReview: '2026-12-10' });
+    const spec: FlowSpec = {
+      kind: 'normal',
+      items: [{ kind: 'practice', title: 'Practice', minutes: 40, skillId: SKILL, maxProblems: 4, mixed: [{ skillId: 'w1.simplify', templateId: 'w1.simp.fraction', reason: 'skill-review' }] }],
+    };
+    unmount = runFlow(hx.ctx, hx.host, spec);
+    await flush();
+    await answerWithHint();
+    await answerWithHint();
+    expect(problem().skillId).toBe('w1.simplify');
+    expect(q(hx.host, 'problem-header')?.textContent).toContain('From before');
+    await answerWithHint();
+    expect(problem().skillId).toBe(SKILL);
+    expect(q(hx.host, 'problem-header')?.textContent).toContain('Problem 3');
+    expect(attempts().map((a) => a.mode)).toEqual(['practice', 'practice', 'mixed']);
+  });
+
+  it('the shop test runs its mixed list, then a printout per skill with no grade, and stamps the week', async () => {
+    hx.dispose();
+    hx = createHarness({ content: realContent });
+    hx.seed('w1.simplify', { status: 'solid', lessonDone: true });
+    hx.seed(SKILL, { status: 'confirming', lessonDone: true });
+    const mixed: ReviewItem[] = [
+      { skillId: 'w1.simplify', templateId: 'w1.simp.fraction', reason: 'skill-review' as const },
+      { skillId: SKILL, templateId: 'w1.speed.slow-down', reason: 'skill-review' as const },
+      { skillId: 'w1.simplify', templateId: 'w1.simp.teeth', reason: 'skill-review' as const },
+    ];
+    unmount = runFlow(hx.ctx, hx.host, { kind: 'normal', items: [{ kind: 'shop', title: 'Shop test', minutes: 15, mixed }] });
+    await flush();
+    expect(q(hx.host, 'frame-label')?.textContent).toBe('Shop test · 1 of 3');
+    hx.clock.advance(20_000);
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    await answerWithHint();
+    hx.clock.advance(20_000);
+    submit(hx.host, right());
+    click(hx.host, 'next');
+    await flush();
+    const printout = q(hx.host, 'shop-printout');
+    expect(printout).not.toBeNull();
+    const rows = Array.from(printout!.querySelectorAll('[data-ss="shop-row"]')).map((r) => r.textContent ?? '');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('2 of 2 on your own');
+    expect(rows[1]).toContain('1 with help');
+    expect(printout!.textContent).not.toMatch(/%/);
+    expect(attempts().every((a) => a.mode === 'shop')).toBe(true);
+    expect(hx.store.getMeta().lastShopTest).toBe(hx.ctx.today());
+  });
+
+  it('a Build 02 choice problem answers by tapping a choice, then the confidence tap', async () => {
+    hx.dispose();
+    hx = createHarness({ content: realContent });
+    hx.seed('w2.compare-fractions', { status: 'learning', lessonDone: true });
+    unmount = runFlow(hx.ctx, hx.host, { kind: 'bonus', items: [{ kind: 'practice', title: 'Practice', minutes: 40, skillId: 'w2.compare-fractions', maxProblems: 1 }] });
+    await flush();
+    const p = problem();
+    expect(p.skillId).toBe('w2.compare-fractions');
+    if (p.answer.kind === 'choice') {
+      click(hx.host, `choice-${p.answer.value}`);
+      const confirm = q(hx.host, 'check');
+      if (confirm) confirm.click();
+    } else {
+      submit(hx.host, String(p.answer.value), { confidence: 'none' });
+    }
+    hx.clock.advance(10_000);
+    // The tap comes before the verdict.
+    expect(q(hx.host, 'problem')?.dataset.phase).toBe('confidence');
+    click(hx.host, 'sure');
+    expect(attempts()[0]).toMatchObject({ skillId: 'w2.compare-fractions', correct: true, confidence: 'sure' });
   });
 });

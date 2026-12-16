@@ -111,6 +111,19 @@ function normalLines(ctx: BriefingContext, f: PlanFacts): (string | undefined)[]
       nudge,
     ];
   }
+  const shop = plan.items.find((i) => i.kind === 'shop');
+  if (shop) {
+    const n = shop.mixed?.length ?? 0;
+    return [
+      fit(
+        n ? `Shop test day, ${name}: ${countOf(n, 'mixed problem')} from everything you've made yours.${about(f)}` : undefined,
+        `Shop test day, ${name}.${about(f)}`,
+        `Shop test day.${about(f)}`,
+      ),
+      'Hints are there if you need them. No grade, just a printout.',
+      nudge,
+    ];
+  }
   if (f.practice) {
     const reviews = upperFirst(countOf(f.reviews, 'review'));
     const head = f.reviews
