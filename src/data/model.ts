@@ -8,6 +8,7 @@ import type {
 import { WEEK1_SKILLS } from '../types';
 import { addDays, toLocalDate } from '../engine/dates';
 import { defaultSkillState } from '../engine/mastery';
+import { sanitizePlacementRun } from '../engine/placement';
 import {
   changedMetaFields, clone, dayAfter, type FieldTimes, flattenMeta, isLater, maxTs, mergeDays, mergeMeta, mergeMistakeStates,
   mergeSkillStates, normalizeDay, sameDayContent, sameRecord, stableStringify, stampAfter, tsMs, unflattenMeta, utf8Bytes,
@@ -118,6 +119,12 @@ export function sanitizeMeta(x: unknown, today: LocalDate): Meta | null {
   const ls = x.lastSolid;
   if (isObject(ls) && isKey(ls.skillId) && isLocalDate(ls.on)) out.lastSolid = { skillId: ls.skillId, on: ls.on };
   else delete out.lastSolid;
+  const pl = x.placement;
+  if (isObject(pl) && (pl.status === 'done' || pl.status === 'skipped') && isLocalDate(pl.on)) out.placement = { status: pl.status, on: pl.on };
+  else delete out.placement;
+  const run = x.placementRun === undefined ? null : sanitizePlacementRun(x.placementRun);
+  if (run) out.placementRun = run;
+  else delete out.placementRun;
   out.settings = sanitizeSettings(x.settings);
   out.knownSkills = Array.isArray(x.knownSkills) ? strings(x.knownSkills) : ['slope-two-points'];
   out.updatedAt = isTimestamp(x.updatedAt) ? x.updatedAt : EPOCH;

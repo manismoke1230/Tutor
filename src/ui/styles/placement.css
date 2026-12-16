@@ -1,0 +1,209 @@
+/* #placement — the placement check. Calm, black, one problem at a time. */
+
+.pc-inner {
+  max-width: var(--col);
+  margin-inline: auto;
+}
+
+.pc-stage {
+  padding-bottom: calc(var(--space-4, 32px) * 2 + var(--safe-bottom, 0px));
+}
+
+.pc-notes {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  max-width: 560px;
+  border-top: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+}
+.pc-notes li {
+  padding: 14px 0;
+  border-bottom: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.pc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 32px;
+}
+
+/* A thin line that fills with time and coverage. Never a score. */
+.pc-progress {
+  height: 1px;
+  background: var(--ink-6, rgba(255, 255, 255, 0.12));
+  margin: 8px 0 24px;
+  overflow: hidden;
+}
+.pc-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-2, rgba(255, 255, 255, 0.8));
+  transform-origin: left center;
+  transition: transform var(--dur-slow, 700ms) var(--ease-out, ease-out);
+}
+
+.pc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.pc-plate {
+  color: var(--ink-3);
+}
+.pc-stop {
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  min-height: var(--hit, 44px);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-label, 13px);
+  cursor: pointer;
+}
+.pc-stop:hover,
+.pc-stop:focus-visible {
+  color: var(--ink);
+}
+
+.pc-problem {
+  display: grid;
+  gap: 32px;
+}
+@media (min-width: 900px) {
+  .pc-problem.has-figure {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+    align-items: start;
+  }
+}
+.pc-main .ss-answer {
+  margin-top: 28px;
+}
+.pc-ask {
+  margin: 16px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-label, 13px);
+}
+.pc-probe-actions {
+  margin-top: 20px;
+}
+.pc-figure {
+  margin: 0;
+}
+.pc-caption {
+  margin-top: 10px;
+  color: var(--ink-4);
+}
+.pc-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* Printout */
+.pc-printout {
+  margin-top: 28px;
+  max-width: 620px;
+}
+.pc-group + .pc-group {
+  margin-top: 28px;
+}
+.pc-group-label {
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+.pc-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+}
+.pc-row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+}
+.pc-row-plate,
+.pc-row-kind {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pc-next {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  margin-top: 28px;
+  font-size: var(--fs-lead, 20px);
+}
+.pc-next .label {
+  color: var(--ink-3);
+}
+
+@media (max-width: 520px) {
+  .pc-row {
+    grid-template-columns: 56px 1fr;
+  }
+  .pc-row-kind {
+    display: none;
+  }
+  .pc-next {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
+/* Home: the offer row above Today's plan. */
+.home-offer {
+  display: grid;
+  gap: 6px;
+  padding: 14px 0 16px;
+  margin-bottom: 14px;
+  border-top: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+  border-bottom: var(--hairline, 1px solid rgba(255, 255, 255, 0.14));
+}
+.home-offer-title {
+  font-size: var(--fs-body);
+  color: var(--ink);
+}
+.home-offer-sub {
+  color: var(--ink-3);
+  font-size: var(--fs-label, 13px);
+  line-height: var(--lh-body);
+}
+.home-offer-actions {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+.home-offer-actions button {
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  min-height: 36px;
+  font: inherit;
+  font-size: var(--fs-label, 13px);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.home-offer-actions button:first-child {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.home-offer-actions button:hover,
+.home-offer-actions button:focus-visible {
+  color: var(--ink);
+}

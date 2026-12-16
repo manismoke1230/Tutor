@@ -3,9 +3,10 @@ import type { AttemptRecord, DayLog, LocalDate, Meta, MistakeTag, Readouts, Skil
 import { addDays, weekStart } from './dates';
 import { isSolo } from './mastery';
 
-/** A final answer: not a lesson walk-through and not a retry of the same problem. */
+/** A final answer: not a lesson walk-through, not a retry of the same problem, and not a
+ *  placement-check problem (those place skills; they are never practice). */
 function isFirstAnswer(a: AttemptRecord): boolean {
-  return a.mode !== 'lesson' && !a.retry;
+  return a.mode !== 'lesson' && a.mode !== 'placement' && !a.retry;
 }
 
 function within(date: LocalDate, from: LocalDate, to: LocalDate): boolean {
@@ -61,7 +62,7 @@ export function sessionSummary(day: DayLog, since: Timestamp): SessionSummary {
   for (const a of atts) if (isFirstAnswer(a)) counts[outcomeOf(a)] += 1;
 
   const tags: MistakeTag[] = [];
-  for (const a of atts) if (a.tag && a.tag !== 'unknown' && !tags.includes(a.tag)) tags.push(a.tag);
+  for (const a of atts) if (a.mode !== 'placement' && a.tag && a.tag !== 'unknown' && !tags.includes(a.tag)) tags.push(a.tag);
 
   const latest = atts.reduce((max, a) => Math.max(max, instant(a.at)), start);
   const minutes = atts.length ? Math.max(1, Math.round((latest - start) / 60_000)) : 0;

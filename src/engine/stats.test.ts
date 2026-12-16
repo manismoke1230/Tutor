@@ -40,6 +40,17 @@ describe('computeReadouts · the confidence tap', () => {
   });
 });
 
+describe('placement-check answers are never practice', () => {
+  it('leave the solo rate and the session summary alone', () => {
+    const placement = [mkAttempt({ mode: 'placement', correct: false, tag: 'flipped-ratio' }), mkAttempt({ mode: 'placement', confidence: 'sure' })];
+    expect(readouts([mkDay(TODAY, placement)]).soloRate).toBeNull();
+    expect(readouts([mkDay(TODAY, [...placement, mkAttempt({ correct: false })])]).soloRate).toBe(0);
+    const s = sessionSummary(mkDay(TODAY, placement), iso(TODAY, 0, 0));
+    expect(summaryTotal(s)).toBe(0);
+    expect(s.tags).toEqual([]);
+  });
+});
+
 describe('computeReadouts · sessions this week (ISO week, Monday first)', () => {
   const recent = [
     mkDay('2026-12-14', [], [mkSession('2026-12-14')]), // next Monday

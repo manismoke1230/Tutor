@@ -23,6 +23,7 @@ import {
   twoDigits,
 } from './derive';
 import { reticleIcon, speakerIcon, speakingBars } from './icons';
+import { placementOffer, skipPlacement } from './placement';
 import { isTyping, overlayOpen, shellOf } from './shell';
 
 const HERO_CAPTION = 'Fig. 1 · 16T driving 32T · 2:1';
@@ -184,6 +185,22 @@ export function mount(ctx: AppContext, container: HTMLElement, params: Record<st
     startWrap.replaceChildren();
     links.replaceChildren();
     const linkItems: HTMLElement[] = [];
+
+    // The placement check, until it is done or skipped: one calm row above the plan.
+    const offer = ready ? placementOffer(ctx) : null;
+    if (offer) {
+      const startCheck = h('button', { type: 'button', 'data-home': 'placement-start', on: { click: () => ctx.navigate('placement') } }, offer.resume ? 'Continue the check' : 'Start the check');
+      const skip = h('button', { type: 'button', 'data-home': 'placement-skip', on: { click: () => { skipPlacement(ctx); refresh(); } } }, 'Skip');
+      planEl.append(
+        h(
+          'div',
+          { class: 'home-offer', 'data-home': 'placement-offer' },
+          h('p', { class: 'label home-offer-title' }, offer.title),
+          h('p', { class: 'home-offer-sub' }, offer.sub),
+          h('div', { class: 'home-offer-actions' }, startCheck, offer.resume ? null : skip),
+        ),
+      );
+    }
 
     if (!ready) {
       planEl.append(

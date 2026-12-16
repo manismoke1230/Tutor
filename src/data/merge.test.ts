@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AttemptRecord, DayLog, Meta, MistakeState, SessionRecord, SkillState } from '../types';
+import type { AttemptRecord, DayLog, Meta, MistakeState, PlacementRun, SessionRecord, SkillState } from '../types';
 import { DAY_ATTEMPT_CAP } from '../types';
 import { defaultSkillState } from '../engine/mastery';
 import {
@@ -213,6 +213,42 @@ describe('meta: per-field merge', () => {
     const ab = mergeMeta(a, b);
     const ba = mergeMeta(b, a);
     expect(changedMetaFields(ab.meta as unknown as Meta, ba.meta as unknown as Meta)).toEqual([]);
+  });
+});
+
+describe('meta: the placement check', () => {
+  const NOW = new Date(Date.UTC(2026, 11, 16, 12));
+  const run: PlacementRun = {
+    version: 1, seed: 77, startedAt: '2026-12-16T11:50:00.000Z', elapsedMs: 90_000,
+    probes: [{ skillId: 'w1.fraction-of-turn', templateId: 'w1.fot.teeth', seed: 4321, context: 'robot', answer: 'guess', correct: true, ms: 41_000 }],
+  };
+  it('persists the run in progress and the result, and clears the run when it ends', () => {
+    const m = new Model(() => NOW);
+    expect(m.setMeta({ placementRun: run })).toHaveLength(1);
+    const back = new Model(() => NOW);
+    back.load(JSON.parse(JSON.stringify(m.serialize())));
+    expect(back.getMeta().placementRun).toEqual(run);
+    back.setMeta({ placementRun: undefined, placement: { status: 'done', on: '2026-12-16' } });
+    const again = new Model(() => NOW);
+    again.load(JSON.parse(JSON.stringify(back.serialize())));
+    expect(again.getMeta().placementRun).toBeUndefined();
+    expect(again.getMeta().placement).toEqual({ status: 'done', on: '2026-12-16' });
+  });
+  it('drops damaged values', () => {
+    const m = new Model(() => NOW);
+    m.setMeta({ placement: { status: 'maybe', on: 'soon' }, placementRun: { version: 9 } } as unknown as Partial<Meta>);
+    expect(m.getMeta().placement).toBeUndefined();
+    expect(m.getMeta().placementRun).toBeUndefined();
+  });
+  it('merges per field: the newer run wins, and a run cleared later stays cleared', () => {
+    const newer: PlacementRun = { ...run, probes: [...run.probes, { ...run.probes[0], answer: 'sure' }] };
+    const local = { meta: meta({ placementRun: newer }), times: { placementRun: '2026-12-16T12:00:00.000Z' } };
+    const remote = { meta: meta({ placementRun: run }), times: { placementRun: '2026-12-16T11:55:00.000Z' } };
+    expect(mergeMeta(local, remote).meta.placementRun).toEqual(newer);
+    const ended = { meta: meta({ placement: { status: 'done', on: '2026-12-16' } }), times: { placementRun: '2026-12-16T12:05:00.000Z', placement: '2026-12-16T12:05:00.000Z' } };
+    const merged = mergeMeta(ended, local).meta;
+    expect(merged.placementRun).toBeUndefined();
+    expect(merged.placement).toEqual({ status: 'done', on: '2026-12-16' });
   });
 });
 

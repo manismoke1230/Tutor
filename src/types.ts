@@ -566,6 +566,31 @@ export interface AttemptRecord {
   ms: number;
 }
 
+/** One problem in a placement check, as kept in the saved run (never a practice attempt). */
+export interface PlacementProbe {
+  skillId: SkillId;
+  templateId: string;
+  seed: number;
+  context: ContextId;
+  /** Answered and marked sure, answered and marked guessed, or "I haven't learned this yet". */
+  answer: 'sure' | 'guess' | 'not-learned';
+  /** The answer was right (always false for 'not-learned'). Never shown to the learner. */
+  correct: boolean;
+  /** Milliseconds from the problem shown to the last tap. */
+  ms: number;
+}
+
+/** A placement check in progress: plain JSON, kept in Meta.placementRun so a reload resumes it. */
+export interface PlacementRun {
+  version: 1;
+  /** Seeds every probe (src/engine/placement.ts), so a resumed run shows the same problems. */
+  seed: number;
+  startedAt: Timestamp;
+  /** Time spent on problems so far (each problem capped), for the ≈22-minute budget. */
+  elapsedMs: number;
+  probes: PlacementProbe[];
+}
+
 export interface SessionRecord {
   startedAt: Timestamp;
   endedAt?: Timestamp;
@@ -613,6 +638,8 @@ export interface Meta {
   knownSkills: string[];
   /** The placement check: done (with the day) or skipped. Unset: not offered yet. */
   placement?: { status: 'done' | 'skipped'; on: LocalDate };
+  /** A placement check in progress (cleared when it ends). */
+  placementRun?: PlacementRun;
   /** Target date for the ALEKS placement test ("the big test"). Default DEFAULT_ALEKS_DATE. */
   aleksDate?: LocalDate;
   /** The last weekly shop test (mixed review). */
